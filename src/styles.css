@@ -851,8 +851,10 @@ kbd {
 
 /* Mind-map node shown as a preview panel (its whole section, children hidden) */
 .mm-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
   width: 380px;
   border: 1px solid var(--accent);
   border-radius: 8px;
@@ -883,6 +885,44 @@ kbd {
   line-height: 1.6;
   white-space: normal;
   cursor: text;
+}
+
+/* Resized by the user: the body fills the chosen height instead of the default cap. */
+.mm-panel.sized .mm-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+
+/* Bottom-right drag handle (resize the panel) */
+.mm-panel-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  border-bottom-right-radius: 8px;
+  background: linear-gradient(
+    135deg,
+    transparent 0 45%,
+    var(--fg-muted) 45% 52%,
+    transparent 52% 64%,
+    var(--fg-muted) 64% 71%,
+    transparent 71%
+  );
+  opacity: 0.55;
+}
+
+.mm-panel-resize:hover,
+.mm-panel.resizing .mm-panel-resize {
+  opacity: 1;
+  background-color: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.mm-panel.resizing {
+  user-select: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .mm-panel-body h1 {

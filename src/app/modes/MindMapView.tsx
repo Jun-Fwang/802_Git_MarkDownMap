@@ -17,7 +17,7 @@ import {
 import { isTextInput } from '../dom';
 import { Icon } from '../Icon';
 import { BlockList, type EditFlushHandle } from './BlockList';
-import type { MindMapViewState } from './mindMapViewState';
+import type { MindMapViewState, PanelSize } from './mindMapViewState';
 
 // (aliased: the hooks lint rule treats any use* call as a React hook)
 const registerPlugin = MindMap.usePlugin.bind(MindMap);
@@ -61,6 +61,8 @@ interface MindMapData {
     expand: boolean;
     /** Rendered section when the node is shown as a preview panel. */
     panelHtml?: string;
+    /** Size the user dragged the panel to (default size when absent). */
+    panelSize?: PanelSize;
   };
   children: MindMapData[];
 }
@@ -72,12 +74,15 @@ interface DataContext {
   collapsed: Set<string>;
   /** Stable keys of nodes shown as preview panels. */
   panels: Set<string>;
+  /** Stable keys of resized panels → their size. */
+  panelSizes: Map<string, PanelSize>;
 }
 
 function toMindMapData(node: OutlineNode, ctx: DataContext): MindMapData {
   const key = ctx.keys.get(node.id) ?? '';
   // A node shown as a panel already displays its whole section, so its children are hidden.
   const panel = ctx.panels.has(key) && hasPreview(node);
+  const panelSize = panel ? ctx.panelSizes.get(key) : undefined;
   return {
     data: {
       text: node.title || '(빈 항목)',
@@ -85,6 +90,7 @@ function toMindMapData(node: OutlineNode, ctx: DataContext): MindMapData {
       hasPreview: hasPreview(node),
       expand: !panel && !ctx.collapsed.has(key),
       ...(panel ? { panelHtml: renderMarkdown(sliceRange(ctx.text, node.sectionRange)) } : {}),
+      ...(panelSize ? { panelSize } : {}),
     },
     children: node.children.map((c) => toMindMapData(c, ctx)),
   };
@@ -168,10 +174,17 @@ export function MindMapView({
   const cardHandles = useRef(new Map<string, EditFlushHandle>());
   const collapsed = useRef(viewState.collapsed);
   const panels = useRef(viewState.panels);
+  const panelSizes = useRef(viewState.panelSizes);
   /** Mind-map data for the current document, collapsed nodes and preview panels. */
   const currentData = useCallback(() => {
     const { text, outline, keys } = latest.current;
-    return toMindMapData(outline, { text, keys, collapsed: collapsed.current, panels: panels.current });
+    return toMindMapData(outline, {
+      text,
+      keys,
+      collapsed: collapsed.current,
+      panels: panels.current,
+      panelSizes: panelSizes.current,
+    });
   }, []);
   const selected = useRef<string | null>(null);
   /** Node to select (and maybe rename) after the next redraw. */
@@ -228,9 +241,23 @@ export function MindMapView({
     },
     [currentData],
   );
+  /** Keeps the size a panel was dragged to (null: back to the default) and lays the map out again. */
+  const resizePanel = useCallback(
+    (id: string, size: PanelSize | null) => {
+      const key = latest.current.keys.get(id);
+      if (key === undefined) return;
+      if (size) panelSizes.current.set(key, size);
+      else panelSizes.current.delete(key);
+      pending.current = { id, rename: false };
+      mapRef.current?.setData(currentData());
+    },
+    [currentData],
+  );
   const togglePanelRef = useRef(togglePanel);
+  const resizePanelRef = useRef(resizePanel);
   useEffect(() => {
     togglePanelRef.current = togglePanel;
+    resizePanelRef.current = resizePanel;
   });
 
   // ----- selection, editing ---------------------------------------------------------------
@@ -363,7 +390,11 @@ export function MindMapView({
         themeConfig: mindMapTheme(latest.current.dark),
         isUseCustomNodeContent: true,
         customCreateNodeContent: (node: MindMapNodeInstance) =>
-          createNodeContent(node, toggleCard, (id) => togglePanelRef.current(id)),
+          createNodeContent(node, {
+            onPreview: toggleCard,
+            onTogglePanel: (id) => togglePanelRef.current(id),
+            onResizePanel: (id, size) => resizePanelRef.current(id, size),
+          }),
         // Right-button drag moves the canvas; the wheel zooms around the pointer.
         useLeftKeySelectionRightKeyDrag: true,
         mousewheelAction: 'zoom',
@@ -661,11 +692,83 @@ function nodeButton(label: string, title: string, onClick: () => void): HTMLButt
   return btn;
 }
 
+interface NodeActions {
+  onPreview: (id: string) => void;
+  onTogglePanel: (id: string) => void;
+  /** A panel was dragged to a new size (null: reset to the default size). */
+  onResizePanel: (id: string, size: PanelSize | null) => void;
+}
+
+// Limits for a resized preview panel (CSS pixels at 100% zoom).
+const PANEL_MIN = { width: 220, height: 120 };
+const PANEL_MAX = { width: 1600, height: 1400 };
+const clamp = (v: number, min: number, max: number) => Math.round(Math.min(max, Math.max(min, v)));
+
+/**
+ * Corner handle that resizes a preview panel by dragging. The panel (and the
+ * foreignObject holding it) follows the pointer live; on release the size is
+ * handed to the view, which lays the map out again around the new size.
+ * Double-click puts the panel back to its default size.
+ */
+function createPanelResizeHandle(panel: HTMLElement, uid: string, actions: NodeActions) {
+  const handle = document.createElement('div');
+  handle.className = 'mm-panel-resize';
+  handle.title = '드래그해서 크기 조절 (더블클릭: 기본 크기)';
+  handle.setAttribute('aria-label', '프리뷰 창 크기 조절');
+  handle.addEventListener('dblclick', (e) => {
+    e.stopPropagation();
+    actions.onResizePanel(uid, null);
+  });
+  handle.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    // Not a node drag / selection in the library.
+    e.stopPropagation();
+    e.preventDefault();
+    const start = panel.getBoundingClientRect();
+    // The map may be zoomed: screen pixels → panel pixels.
+    const scale = start.width / panel.offsetWidth || 1;
+    const startW = panel.offsetWidth;
+    const startH = panel.offsetHeight;
+    const holder = panel.closest('foreignObject');
+    const size = { width: startW, height: startH };
+    panel.classList.add('resizing');
+    if (holder) holder.style.overflow = 'visible';
+    const onMove = (ev: MouseEvent) => {
+      size.width = clamp(startW + (ev.clientX - e.clientX) / scale, PANEL_MIN.width, PANEL_MAX.width);
+      size.height = clamp(startH + (ev.clientY - e.clientY) / scale, PANEL_MIN.height, PANEL_MAX.height);
+      applyPanelSize(panel, size);
+      if (holder) {
+        holder.setAttribute('width', String(Math.max(size.width, startW)));
+        holder.setAttribute('height', String(Math.max(size.height, startH)));
+      }
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove, true);
+      window.removeEventListener('mouseup', onUp, true);
+      panel.classList.remove('resizing');
+      if (size.width !== startW || size.height !== startH) actions.onResizePanel(uid, { ...size });
+      else if (holder) holder.style.overflow = '';
+    };
+    window.addEventListener('mousemove', onMove, true);
+    window.addEventListener('mouseup', onUp, true);
+  });
+  return handle;
+}
+
+function applyPanelSize(panel: HTMLElement, size: PanelSize) {
+  panel.style.width = `${size.width}px`;
+  panel.style.height = `${size.height}px`;
+  panel.classList.add('sized');
+}
+
 /** A node shown as a preview panel: its title, a button back to a plain node, and the rendered section. */
-function createPanelContent(node: MindMapNodeInstance, html: string, onTogglePanel: (id: string) => void) {
+function createPanelContent(node: MindMapNodeInstance, html: string, actions: NodeActions) {
+  const { onTogglePanel } = actions;
   const uid = String(node.getData('uid'));
   const panel = document.createElement('div');
   panel.className = 'mm-panel';
+  const size = node.getData('panelSize') as PanelSize | undefined;
+  if (size) applyPanelSize(panel, size);
   const header = document.createElement('div');
   header.className = 'mm-panel-header';
   const title = document.createElement('span');
@@ -681,18 +784,15 @@ function createPanelContent(node: MindMapNodeInstance, html: string, onTogglePan
   body.addEventListener('wheel', (e) => {
     if (body.scrollHeight > body.clientHeight) e.stopPropagation();
   });
-  panel.append(header, body);
+  panel.append(header, body, createPanelResizeHandle(panel, uid, actions));
   return panel;
 }
 
-function createNodeContent(
-  node: MindMapNodeInstance,
-  onPreview: (id: string) => void,
-  onTogglePanel: (id: string) => void,
-): HTMLElement {
+function createNodeContent(node: MindMapNodeInstance, actions: NodeActions): HTMLElement {
+  const { onPreview, onTogglePanel } = actions;
   cacheNodeMeasurements(node);
   const panelHtml = node.getData('panelHtml');
-  if (typeof panelHtml === 'string') return createPanelContent(node, panelHtml, onTogglePanel);
+  if (typeof panelHtml === 'string') return createPanelContent(node, panelHtml, actions);
   const isRoot = (node as unknown as { isRoot: boolean }).isRoot;
   const wrap = document.createElement('div');
   wrap.className = 'mm-node' + (isRoot ? ' root' : '');

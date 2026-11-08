@@ -80,3 +80,44 @@ test('a node can become an in-canvas preview panel with its children hidden, and
   await waitForNode(page, '패널 갱신 확인');
   expect(await sourceText(page)).toContain('- 패널 갱신 확인');
 });
+
+test('a preview panel can be resized by dragging its corner, and the size is kept', async ({ page }) => {
+  await openDemoFile(page, ['기획', 'PRD.md'], 'mindmap');
+  await waitForNode(page, '목표');
+  await node(page, '목표').getByRole('button', { name: '하위 내용을 포함한 프리뷰로 변경' }).click();
+  const panel = page.locator('foreignObject .mm-panel');
+  await expect(panel).toBeVisible();
+  const cssSize = () => panel.evaluate((el: HTMLElement) => ({ w: el.offsetWidth, h: el.offsetHeight }));
+  const before = await cssSize();
+  const box = (await panel.boundingBox())!;
+  const scale = box.width / before.w;
+
+  // Drag the bottom-right handle 200 x 150 screen pixels.
+  const handle = (await panel.locator('.mm-panel-resize').boundingBox())!;
+  const from = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 200, from.y + 150, { steps: 12 });
+  await page.mouse.up();
+
+  // After the map is laid out again the panel keeps the new size (in panel pixels).
+  await expect.poll(async () => (await cssSize()).w).toBeCloseTo(before.w + 200 / scale, -1);
+  const resized = await cssSize();
+  expect(resized.h).toBeCloseTo(before.h + 150 / scale, -1);
+  // The node box the library laid out matches the panel (nothing clipped).
+  const holder = page.locator('foreignObject', { has: page.locator('.mm-panel') });
+  expect(Number(await holder.getAttribute('width'))).toBeGreaterThanOrEqual(resized.w);
+  // Purely a view change: the document is untouched.
+  await expect(page.locator('.topbar-title')).not.toContainText('●');
+
+  // Kept across a mode switch.
+  await page.keyboard.press('Control+1');
+  await page.keyboard.press('Control+3');
+  await expect(page.locator('foreignObject .mm-panel')).toBeVisible();
+  expect(await cssSize()).toEqual(resized);
+
+  // Double-clicking the handle restores the default size.
+  await page.getByTitle('전체 보기').click(); // the bigger panel can extend past the window edge
+  await panel.locator('.mm-panel-resize').dblclick();
+  await expect.poll(async () => (await cssSize()).w).toBe(before.w);
+});
