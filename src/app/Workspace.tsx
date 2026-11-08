@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { baseName, fileSystem, isDesktop } from '../core/fs';
 import { classifyDropped } from '../core/fs/drop';
 import { Explorer } from './explorer/Explorer';
+import { SidebarResizer } from './explorer/SidebarResizer';
+import { useSidebarWidth } from './explorer/sidebarWidth';
 import { isTextInput } from './dom';
 import { THEME_LABEL, type ThemePref } from './theme';
 import { Icon } from './Icon';
@@ -25,6 +27,30 @@ type Doc = { id: number; path: string | null } & (
 );
 
 const UNTITLED = '제목 없음.md';
+
+const LAST_FOLDER_KEY = 'markdownmap.lastFolder';
+const LAST_FILE_KEY = 'markdownmap.lastFile';
+const remember = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Not remembered; the app still works.
+  }
+};
+const recall = (key: string) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const forget = (key: string) => {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // ignore
+  }
+};
 const parentDir = (path: string) => path.replace(/[\\/][^\\/]*$/, '') || null;
 
 interface WorkspaceProps {
@@ -52,6 +78,7 @@ export function Workspace({
   const nextDocId = useRef(1);
   const [explorerVersion, setExplorerVersion] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useSidebarWidth();
 
   const dirty = doc?.status === 'ok' && doc.text !== doc.savedText;
   const fileName = doc ? (doc.path ? baseName(doc.path) : UNTITLED) : null;
@@ -228,6 +255,37 @@ export function Workspace({
     await writeTo(doc.id, doc.path, text);
   }, [doc, saveAs, writeTo]);
 
+  // ----- reopen the last folder and file on start (PRD C-7) -----
+  useEffect(() => {
+    if (rootPath) remember(LAST_FOLDER_KEY, rootPath);
+  }, [rootPath]);
+  const savedPath = doc?.status === 'ok' ? doc.path : null;
+  useEffect(() => {
+    if (savedPath) remember(LAST_FILE_KEY, savedPath);
+  }, [savedPath]);
+  useEffect(() => {
+    const folder = recall(LAST_FOLDER_KEY);
+    const file = recall(LAST_FILE_KEY);
+    void (async () => {
+      // Access granted in an earlier session is restored by the app shell; anything that
+      // moved or is no longer allowed is skipped quietly.
+      if (folder) {
+        try {
+          if (await fileSystem.isDirectory(folder)) setRootPath((current) => current ?? folder);
+        } catch {
+          forget(LAST_FOLDER_KEY);
+        }
+      }
+      if (file) {
+        try {
+          if (!(await fileSystem.isDirectory(file)) && !docRef.current) await openFileRef.current(file);
+        } catch {
+          forget(LAST_FILE_KEY);
+        }
+      }
+    })();
+  }, []);
+
   const newFileRef = useRef(newFile);
   const openFileDialogRef = useRef(openFileDialog);
   useEffect(() => {
@@ -338,7 +396,11 @@ export function Workspace({
         </div>
       </header>
 
-      <div className={`workspace${explorerVisible ? '' : ' explorer-hidden'}`}>
+      <div
+        className={`workspace${explorerVisible ? '' : ' explorer-hidden'}`}
+        style={{ '--sidebar-width': `${sidebarWidth}px` } as React.CSSProperties}
+      >
+        {explorerVisible && <SidebarResizer width={sidebarWidth} onResize={setSidebarWidth} />}
         {dropActive && (
           <div className="drop-overlay" aria-live="polite">
             <div>

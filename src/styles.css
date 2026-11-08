@@ -206,7 +206,7 @@ kbd {
 /* ---------- workspace: explorer + document ---------- */
 .workspace {
   display: grid;
-  grid-template-columns: 260px 1fr;
+  grid-template-columns: var(--sidebar-width, 260px) 1fr;
   /* Grid rows default to min-height: auto; without this a long document grows the window
      instead of scrolling inside the editor/preview. */
   min-height: 0;
@@ -832,4 +832,19 @@ kbd {
   border-radius: 4px;
   background: transparent;
   cursor: pointer;
+}
+
+/* Sidebar resize handle */
+.sidebar-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 30;
+  width: 6px;
+  cursor: col-resize;
+}
+
+.sidebar-resizer:hover,
+.sidebar-resizer.dragging {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
 }
