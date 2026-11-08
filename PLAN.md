@@ -219,4 +219,6 @@ interface OutlineNode {
 ## 7. 바로 다음 할 일
 
 1. ~~PRD 9장 미결정 사항 확정~~ — 완료 (PRD D-1 ~ D-8)
-2. Phase 0 시작: 프로젝트 생성 + simple-mind-map / Milkdown 스파이크
+2. ~~Phase 0: 프로젝트 생성 + simple-mind-map / Milkdown 스파이크~~ — 완료, 두 라이브러리 모두 채택 ([보고서](docs/phase0-spike-report.md))
+3. Rust + MSVC 빌드 도구 설치 후 `pnpm tauri dev`로 데스크톱 창 확인
+4. Phase 1: 메모장 + Editor 모드
