@@ -173,9 +173,10 @@ interface OutlineNode {
 - `core/outline`은 이 단계에서 만들고 단위 테스트를 단다 (원래 Phase 2의 앞부분)
 - **완료 기준:** 아무 `.md` 파일이나 열어 세 모드로 보고, Editor에서 고쳐 저장할 수 있음
 
-### Step 3 — 핵심 엔진: treeOps (4~5일) ⭐ 가장 중요
+### ✅ Step 3 — 핵심 엔진: treeOps (완료)
 - 이름 바꾸기, 자식/형제 추가, 삭제, 이동(레벨 재계산, PRD D-5)을 원문 변경(TextEdit)으로 변환
-- 왕복 테스트 + 속성 기반 테스트, 안정적인 노드 ID
+- 왕복 테스트 + 속성 기반 테스트
+- 노드 다시 찾기: 각 조작이 돌려주는 `focus` 오프셋 + `findNodeAtOffset`으로 편집 후 같은 노드를 선택. 펼침/접힘 상태를 제목 경로로 유지하는 것은 Step 5에서 UI와 함께
 - **완료 기준:** UI 없이 테스트만으로 모든 트리 조작이 검증됨
 
 ### Step 4 — Preview 편집 (4~5일)
@@ -229,4 +230,5 @@ interface OutlineNode {
 2. ✅ Phase 0: 프로젝트 준비 + 라이브러리 검증
 3. ✅ Phase 0.5: 탐색기 사이드바
 4. ✅ Step 1 + Step 2: 문서 하나, 모드 셋 — 상단 `[Editor | Preview | MindMap]` 전환, Editor 편집·저장, Preview 렌더링, MindMap 읽기 전용 + 📄 카드
-5. ⏳ Step 3: 핵심 엔진 treeOps
+5. ✅ Step 3: 핵심 엔진 treeOps — `src/core/treeOps`: 이름 바꾸기 / 자식·형제 추가 / 삭제 / 이동, 결과는 최소 TextEdit 1개(실행 취소 1번). 예제 테스트 30개 + 무작위 문서 속성 테스트 5종(평소 400회, 5,000회로 검증)
+6. ⏳ Step 4: Preview 편집

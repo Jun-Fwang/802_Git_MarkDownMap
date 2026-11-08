@@ -15,6 +15,10 @@ export interface OutlineNode {
   title: string;
   /** Source of the label. null for a virtual root (file name) or an empty list item. */
   titleRange: Range | null;
+  /** Just the label text inside the title (no `#`, `-` or `[ ]` syntax). null when the label is empty or virtual. */
+  labelRange: Range | null;
+  /** Task list state of a list item (`- [x]` / `- [ ]`), otherwise null. */
+  task: boolean | null;
   /** This node, its body and all descendants. */
   sectionRange: Range;
   /** Content that belongs to this node but is not a child node (paragraphs, code, tables…). */
@@ -44,6 +48,8 @@ export function buildOutline(markdown: string, fallbackTitle: string): OutlineNo
     depth: rootHeading ? 1 : 0,
     title: rootHeading ? headingTitle(rootHeading) : fallbackTitle,
     titleRange: rootHeading ? rangeOf(rootHeading) : null,
+    labelRange: rootHeading ? labelOf(rootHeading) : null,
+    task: null,
     sectionRange: [0, markdown.length],
     bodyRanges: [],
     children: [],
@@ -69,6 +75,8 @@ export function buildOutline(markdown: string, fallbackTitle: string): OutlineNo
         depth: block.depth,
         title: headingTitle(block),
         titleRange: rangeOf(block),
+        labelRange: labelOf(block),
+        task: null,
         sectionRange: [start, markdown.length],
         bodyRanges: [],
         children: [],
@@ -100,6 +108,8 @@ function listItemNode(item: ListItem, depth: number): OutlineNode {
     depth,
     title: checkbox(item) + (hasTitle ? oneLine(toString(first)) : ''),
     titleRange: hasTitle ? rangeOf(first) : null,
+    labelRange: hasTitle ? rangeOf(first) : null,
+    task: item.checked ?? null,
     sectionRange: rangeOf(item),
     bodyRanges: [],
     children: [],
@@ -116,6 +126,13 @@ function assignIds(node: OutlineNode) {
     child.id = `${node.id}/${i}`;
     assignIds(child);
   });
+}
+
+/** Inline content of a heading, excluding the #/closing #s or setext underline. */
+function labelOf(heading: Heading): Range | null {
+  const kids = heading.children;
+  if (kids.length === 0) return null;
+  return [rangeOf(kids[0])[0], rangeOf(kids[kids.length - 1])[1]];
 }
 
 function headingTitle(heading: Heading): string {
@@ -139,3 +156,17 @@ export const sliceRange = (markdown: string, [start, end]: Range) => markdown.sl
 
 /** True when the node has anything to show in its preview card. */
 export const hasPreview = (node: OutlineNode) => node.bodyRanges.length > 0 || node.children.length > 0;
+
+/** Every node of the tree, parents before children. */
+export function allNodes(root: OutlineNode): OutlineNode[] {
+  return [root, ...root.children.flatMap(allNodes)];
+}
+
+/** Deepest node whose section contains `offset` (used to re-find a node after an edit). */
+export function findNodeAtOffset(root: OutlineNode, offset: number): OutlineNode {
+  for (const child of root.children) {
+    const [start, end] = child.sectionRange;
+    if (offset >= start && offset < end) return findNodeAtOffset(child, offset);
+  }
+  return root;
+}

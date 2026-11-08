@@ -11,6 +11,8 @@ export default defineConfig(() => ({
 
   test: {
     include: ['src/**/*.test.ts'],
+    // Property-based tests run hundreds of cases per test.
+    testTimeout: 30000,
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
