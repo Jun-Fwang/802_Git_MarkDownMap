@@ -10,6 +10,8 @@ const PATHS: Record<string, string> = {
   refresh: 'M13 8a5 5 0 11-1.5-3.5M13 2.5v2.5h-2.5',
   collapse: 'M2.5 2.5h11v11h-11zM5.5 8h5',
   sidebar: 'M1.5 2.5h13v11h-13zM6 2.5v11',
+  fit: 'M2 5.5V2h3.5M10.5 2H14v3.5M14 10.5V14h-3.5M5.5 14H2v-3.5',
+  close: 'M4 4l8 8M12 4l-8 8',
 };
 
 export function Icon({ name, className }: { name: keyof typeof PATHS | string; className?: string }) {

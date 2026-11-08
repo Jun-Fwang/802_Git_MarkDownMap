@@ -43,4 +43,11 @@ describe('memoryFs', () => {
     expect(await fs.readTextFile('/demo/기획/회의록/2026-11-08.md')).toContain('Phase 0 완료');
     await expect(fs.readTextFile('/demo/기획')).rejects.toThrow();
   });
+
+  it('writes files back', async () => {
+    const fs = createMemoryFs('demo', structuredClone(demoTree));
+    await fs.writeTextFile('/demo/기획/PRD.md', '# 바뀜\n');
+    expect(await fs.readTextFile('/demo/기획/PRD.md')).toBe('# 바뀜\n');
+    await expect(fs.writeTextFile('/demo/없음/a.md', 'x')).rejects.toThrow();
+  });
 });

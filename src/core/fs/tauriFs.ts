@@ -1,5 +1,5 @@
 import { open } from '@tauri-apps/plugin-dialog';
-import { readDir, readTextFile } from '@tauri-apps/plugin-fs';
+import { readDir, readTextFile, writeTextFile } from '@tauri-apps/plugin-fs';
 import { joinPath } from './paths';
 import type { FileSystem } from './types';
 
@@ -18,5 +18,9 @@ export const tauriFs: FileSystem = {
 
   readTextFile(path) {
     return readTextFile(path);
+  },
+
+  writeTextFile(path, content) {
+    return writeTextFile(path, content);
   },
 };

@@ -40,6 +40,12 @@ export function createMemoryFs(rootName: string, tree: MemoryTree): FileSystem {
       if (typeof node !== 'string') throw new Error(`파일이 아닙니다: ${path}`);
       return node;
     },
+    async writeTextFile(path, content) {
+      const slash = path.lastIndexOf('/');
+      const parent = lookup(path.slice(0, slash));
+      if (typeof parent !== 'object') throw new Error(`폴더가 없습니다: ${path}`);
+      parent[path.slice(slash + 1)] = content;
+    },
   };
 }
 

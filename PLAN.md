@@ -1,7 +1,7 @@
 # 구현 계획 — MarkDownMap
 
 > [PRD.md](PRD.md)의 요구사항을 어떻게 구현할지 정리한 문서
-> 문서 버전: v0.2 (2026-11-08) — PRD 결정 사항(D-1 ~ D-8) 반영
+> 문서 버전: v0.3 (2026-11-08) — 로드맵 순서 변경: "문서 하나, 모드 셋" 먼저
 
 ---
 
@@ -122,87 +122,87 @@ interface OutlineNode {
 - 각 모드는 "현재 보고 있는 원문 offset"을 보고한다 (Editor: 커서, Preview: 화면 맨 위 블록, MindMap: 선택 노드).
 - 전환 시 그 offset이 포함된 블록/노드로 스크롤·선택한다.
 
-## 3. 폴더 구조 (예정)
+## 3. 폴더 구조
 
 ```
 102_Git_MarkDownMap/
-├── PRD.md
-├── PLAN.md
-├── src-tauri/                 # Tauri(Rust) — 창, 메뉴, 파일 입출력
-├── src/
-│   ├── main.tsx
-│   ├── app/                   # 레이아웃, 상단 바, 상태 표시줄, 단축키
-│   ├── core/                  # UI 없는 순수 로직 (테스트 집중)
-│   │   ├── document/          # DocumentStore, TextEdit 적용
-│   │   ├── outline/           # mdast → OutlineTree
-│   │   └── treeOps/           # 트리 조작 → TextEdit 변환
-│   ├── modes/
-│   │   ├── editor/            # CodeMirror 뷰
-│   │   ├── preview/           # 렌더러 + 블록 편집(Milkdown)
-│   │   └── mindmap/           # MindMapAdapter, 노드 버튼, 미리보기 카드
-│   ├── theme/                 # CSS 변수, 라이트/다크
-│   └── shared/
-└── tests/
-    ├── unit/                  # outline, treeOps 테스트 (마크다운 픽스처 기반)
-    └── e2e/                   # Playwright 시나리오
+├── PRD.md, PLAN.md, docs/
+├── src-tauri/                  # Tauri(Rust) — 창, 파일 입출력 플러그인, 권한(capabilities)
+└── src/
+    ├── main.tsx, App.tsx        # 상단 바(모드 전환), 단축키
+    ├── app/
+    │   ├── Workspace.tsx        # 탐색기 + 현재 문서 + 상태 표시줄
+    │   ├── explorer/            # 탐색기 사이드바
+    │   └── modes/               # EditorView / PreviewView / MindMapView
+    ├── core/                    # UI 없는 순수 로직 (테스트 집중)
+    │   ├── fs/                  # FileSystem (Tauri / 메모리 데모)
+    │   ├── explorer/            # 정렬·필터
+    │   ├── markdown/            # 렌더링
+    │   ├── outline/             # 마크다운 → OutlineTree
+    │   └── treeOps/             # 트리 조작 → 원문 변경 (Step 3)
+    └── types/
 ```
 
 ## 4. 단계별 로드맵
 
-각 단계가 끝날 때마다 실행 가능한 앱 상태를 유지한다.
+> **2026-11-08 순서 변경:** 처음 계획은 모드를 하나씩 끝까지 완성하는 순서(Phase 1 → 4)였다. 바꾼 순서는 **"문서 하나, 모드 셋" 구조를 먼저 만들고**, 세 모드를 실제 문서에서 얕게 동작시킨 뒤 편집 기능을 깊게 만드는 것이다. 사용자가 실제 문서로 세 모드를 일찍 보고 의견을 줄 수 있다. 전체 기간은 거의 같다.
+>
+> 따로 떨어져 있던 스파이크 페이지(시험용 탭)는 Step 1에서 없앤다. 시험 결과는 [docs/phase0-spike-report.md](docs/phase0-spike-report.md)에 남아 있다.
 
-### Phase 0 — 프로젝트 준비 (1~2일)
-- Tauri 2 + React + TS + Vite 프로젝트 생성, pnpm, ESLint/Prettier, Vitest
-- 라이브러리 기술 검증(스파이크): simple-mind-map에 커스텀 버튼 노드 + 드래그 이벤트 받기, Milkdown 슬래시 메뉴 띄우기
-- GitHub Actions: 린트 + 단위 테스트
-- **완료 기준:** 빈 창이 뜨고, 스파이크 결과로 라이브러리 확정
+### ✅ Phase 0 — 프로젝트 준비 (완료)
+- Tauri 2 + React + TS + Vite, ESLint/Prettier, Vitest, GitHub Actions CI
+- 라이브러리 검증: simple-mind-map과 Milkdown 채택 ([보고서](docs/phase0-spike-report.md))
+- Rust + MSVC 설치, 데스크톱 창 확인
 
-### Phase 0.5 — 탐색기 사이드바 ✅ 완료 (2026-11-08)
-- `core/fs`: FileSystem 인터페이스. 데스크톱은 Tauri fs/dialog 플러그인(사용자가 고른 폴더만 읽기 허용), 브라우저 개발 모드는 메모리 데모 폴더
-- `app/explorer`: 폴더를 펼칠 때만 내용을 읽는 트리, 폴더 먼저 + 자연 정렬, `.git`/`node_modules` 숨김, `.md`만 열기 가능
-- `Ctrl+B`/상단 버튼으로 표시·숨기기 (숨겨도 펼친 상태 유지), 새로 고침, 모두 접기
-- 지금은 문서를 읽기 전용 원문으로 표시. Phase 1에서 Editor 모드로 교체
-- 남은 것: 앱을 다시 켜면 마지막 폴더를 다시 열기 (tauri-plugin-persisted-scope 필요), 사이드바 너비 조절, 파일 변경 감지(자동 새로 고침)
+### ✅ Phase 0.5 — 탐색기 사이드바 (완료, PRD C-9)
+- `core/fs`: FileSystem 인터페이스. 데스크톱은 Tauri fs/dialog 플러그인(사용자가 고른 폴더만 접근), 브라우저 개발 모드는 메모리 데모 폴더
+- 폴더를 펼칠 때만 읽는 트리, 폴더 먼저 + 자연 정렬, `.git`/`node_modules` 숨김, `.md`만 열기
+- `Ctrl+B`/상단 버튼으로 표시·숨기기, 새로 고침, 모두 접기
 
-### Phase 1 — 메모장 + Editor 모드 (3~4일)
-- 상단 바, 상태 표시줄, 새로 만들기/열기/저장/다른 이름으로 저장, 저장 안 됨 표시
-- CodeMirror 6 Editor: 구문 강조, 찾기/바꾸기, 자동 줄바꿈, 목록 자동 이어쓰기
-- 파일 끌어다 놓기, 종료 시 저장 확인
-- **완료 기준:** 메모장처럼 `.md` 파일을 편집·저장할 수 있음 (C-1, C-4, E-1~E-5)
+### ✅ Step 1 — 화면 구조: 문서 하나, 모드 셋 (완료)
+- 상단 메뉴의 "문서 / 스파이크" 탭을 없애고 `[Editor | Preview | MindMap]` 모드 전환 버튼과 `Ctrl+1/2/3`을 넣는다 (C-2)
+- 세 모드 모두 탐색기에서 연 **같은 문서**를 보여준다
+- `src/spikes/`는 필요한 코드만 진짜 모드로 옮기고 삭제
+- **완료 기준:** 탭 없이 문서 화면 하나에서 모드를 바꿀 수 있음
 
-### Phase 2 — 핵심 엔진: OutlineTree + treeOps (4~5일) ⭐ 가장 중요
-- mdast → OutlineTree 변환, 안정적인 노드 ID
-- treeOps: 이름 바꾸기, 추가, 삭제, 이동(레벨 재계산 포함)
-- 다양한 마크다운 픽스처로 **왕복 테스트**: "트리 조작 → 원문 → 재파싱 → 기대한 트리"
+### ✅ Step 2 — 세 모드를 실제 문서로 동작 (완료)
+- **Editor:** CodeMirror 6 — 구문 강조, 자동 줄바꿈, 찾기/바꾸기, 목록 자동 이어쓰기, `Ctrl+S` 저장, 저장 안 됨 `*` 표시, 다른 파일로 바꾸거나 창을 닫을 때 저장 확인 (C-4, E-1~E-5)
+- **Preview:** 연 문서를 GFM으로 렌더링 (읽기 전용, P-1)
+- **MindMap:** OutlineTree(PRD D-1~D-4 규칙)로 문서 구조를 마인드맵으로 표시, 레이아웃 4종, 접기/펼치기, 전체 보기, 📄 버튼 → 섹션 원문을 렌더링한 미리보기 카드 (읽기 전용, M-1, M-2, M-6~M-8, M-12)
+- 문서 텍스트는 한 곳에서만 관리한다. Editor는 숨겨도 마운트를 유지해서 실행 취소 기록이 모드 전환 후에도 남는다
+- `core/outline`은 이 단계에서 만들고 단위 테스트를 단다 (원래 Phase 2의 앞부분)
+- **완료 기준:** 아무 `.md` 파일이나 열어 세 모드로 보고, Editor에서 고쳐 저장할 수 있음
+
+### Step 3 — 핵심 엔진: treeOps (4~5일) ⭐ 가장 중요
+- 이름 바꾸기, 자식/형제 추가, 삭제, 이동(레벨 재계산, PRD D-5)을 원문 변경(TextEdit)으로 변환
+- 왕복 테스트 + 속성 기반 테스트, 안정적인 노드 ID
 - **완료 기준:** UI 없이 테스트만으로 모든 트리 조작이 검증됨
 
-### Phase 3 — Preview 모드 (5~7일)
-- 읽기 전용 렌더링 (GFM, 코드 하이라이트), 블록별 `data-range`
-- 더블클릭 → Milkdown 블록 편집 → 범위 반영
-- 슬래시 메뉴, 마크다운 단축 입력, 떠다니는 서식 툴바
-- 모드 전환 시 위치 유지
+### Step 4 — Preview 편집 (4~5일)
+- 블록별 `data-range`, 더블클릭 → 그 블록만 Milkdown 편집 → 그 범위만 반영, 변경 없으면 반영 안 함 (P-9)
+- `/` 슬래시 메뉴(한국어), 마크다운 단축 입력, 떠다니는 서식 툴바
+- 모드 전환 시 위치 유지 (C-3)
 - **완료 기준:** PRD P-1~P-6, P-9
 
-### Phase 4 — MindMap 모드 (7~10일)
-- MindMapAdapter 구현, 레이아웃 4종(마인드맵/논리 구조/조직도/트리)
-- 드래그 이동 → treeOps → 재렌더링
-- 키보드 편집(Tab, Enter, F2, Delete, 방향키), 접기/펼치기, 확대/축소/전체 보기
-- 노드 📄 버튼 + 미리보기 카드 (Phase 3 Preview 컴포넌트 재사용, 카드 안 편집)
-- **완료 기준:** PRD M-1, M-2, M-4~M-9, M-12
+### Step 5 — MindMap 편집 (5~7일)
+- 드래그 이동 → treeOps → 재렌더링 (M-4)
+- 키보드 편집(Tab, Enter, F2, Delete, 방향키) (M-5)
+- 미리보기 카드 안 편집 (Step 4 재사용, M-9), 카드가 화면 밖으로 나가지 않게 (D-8)
+- **완료 기준:** PRD M-1~M-9, M-12
 
-### Phase 5 — 다듬기 & 배포 (4~5일)
-- 라이트/다크 테마, 단축키 정리, 최근 파일, 자동 저장 옵션
+### Step 6 — 다듬기 & 배포 (4~5일)
+- 라이트/다크 테마(마인드맵 포함), 새 파일/다른 이름으로 저장, 최근 폴더 다시 열기, 사이드바 너비 조절, 자동 저장 옵션
 - 성능 측정 (대용량 문서, 노드 1,000개 마인드맵)
 - E2E 테스트로 PRD 8장 성공 기준 자동 검증
-- Windows 설치 파일(.msi / .exe) 빌드, GitHub Releases
+- 앱 아이콘, Windows 설치 파일(.msi / .exe), GitHub Releases
 - **완료 기준:** v1.0 릴리스
 
 ### 이후 (v1.x)
 - 타임라인·피시본 레이아웃, 마인드맵 이미지 내보내기, 노드 테마
 - 블록 드래그 이동(P-7), KaTeX/Mermaid(P-8)
-- 여러 파일 탭, `.xmind` 가져오기 → 이후 내보내기 (PRD D-7)
+- 여러 파일 탭, 파일 변경 감지, `.xmind` 가져오기 → 이후 내보내기 (PRD D-7)
 
-> 예상 전체 기간: 약 5~7주 (1인 기준)
+> 남은 기간: 약 5~6주 (1인 기준)
 
 ## 5. 테스트 전략
 
@@ -223,9 +223,10 @@ interface OutlineNode {
 | 큰 문서에서 매 입력마다 재파싱 | 입력 지연 | 디바운스, Web Worker에서 파싱, 숨겨진 뷰는 갱신 보류 |
 | 제목 ↔ 목록 변환 규칙이 직관과 다름 | 혼란 | 규칙을 PRD 미결정 사항과 함께 확정하고, 이동 미리보기(드롭 위치 표시)로 결과를 미리 보여줌 |
 
-## 7. 바로 다음 할 일
+## 7. 진행 상황
 
-1. ~~PRD 9장 미결정 사항 확정~~ — 완료 (PRD D-1 ~ D-8)
-2. ~~Phase 0: 프로젝트 생성 + simple-mind-map / Milkdown 스파이크~~ — 완료, 두 라이브러리 모두 채택 ([보고서](docs/phase0-spike-report.md))
-3. ~~Rust + MSVC 빌드 도구 설치 후 `pnpm tauri dev`로 데스크톱 창 확인~~ — 완료
-4. Phase 1: 메모장 + Editor 모드
+1. ✅ PRD 미결정 사항 확정 (D-1 ~ D-8)
+2. ✅ Phase 0: 프로젝트 준비 + 라이브러리 검증
+3. ✅ Phase 0.5: 탐색기 사이드바
+4. ✅ Step 1 + Step 2: 문서 하나, 모드 셋 — 상단 `[Editor | Preview | MindMap]` 전환, Editor 편집·저장, Preview 렌더링, MindMap 읽기 전용 + 📄 카드
+5. ⏳ Step 3: 핵심 엔진 treeOps
