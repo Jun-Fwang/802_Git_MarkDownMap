@@ -26,3 +26,6 @@ dist-ssr
 # Playwright
 test-results/
 playwright-report/
+
+# MarkDownMap_Run.bat downloads the portable app here
+/portable/
