@@ -233,4 +233,6 @@ interface OutlineNode {
 5. ✅ Step 3: 핵심 엔진 treeOps — `src/core/treeOps`: 이름 바꾸기 / 자식·형제 추가 / 삭제 / 이동, 결과는 최소 TextEdit 1개(실행 취소 1번). 예제 테스트 30개 + 무작위 문서 속성 테스트 5종(평소 400회, 5,000회로 검증)
 6. ✅ Step 4: Preview 편집 — 블록 더블클릭 → 그 블록만 Milkdown 편집, 손대지 않으면 원문 그대로(P-9), 한국어 `/` 메뉴, 모든 모드에서 하나의 실행 취소(C-5), Editor ↔ Preview 위치 유지(C-3). MindMap 쪽 위치 유지는 Step 5에서
 7. ✅ Step 5: MindMap 편집 — 드래그 이동, Tab/Enter/F2/Delete/방향키, 노드 위 이름 바꾸기 상자, 📄 카드 안 편집, 접힘 상태 유지, Editor/Preview ↔ MindMap 위치 유지. 모든 변경은 treeOps → 원문 수정 → 실행 취소 1번
-8. ⏳ Step 6: 다듬기 & 배포
+8. ✅ Step 6: 다듬기 — 테마 전환, 새 파일/열기/다른 이름으로 저장, 탐색기 끌어다 놓기, 마지막 폴더·파일 다시 열기, 사이드바 너비 조절, 성능 개선(docs/performance.md), E2E 테스트, 앱 아이콘, Windows 설치 파일(NSIS, 3.4MB)
+9. ✅ 추가: MindMap 우클릭 드래그 이동, 휠 확대/축소, 노드를 미리보기 패널로 바꾸기 (PRD M-13, M-14)
+10. ⏳ 남은 것: 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0), GitHub Releases에 설치 파일 올리기
