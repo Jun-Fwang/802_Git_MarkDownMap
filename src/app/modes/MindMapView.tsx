@@ -18,6 +18,7 @@ import { isTextInput } from '../dom';
 import { Icon } from '../Icon';
 import { BlockList, type EditFlushHandle } from './BlockList';
 import type { MindMapViewState, PanelSize } from './mindMapViewState';
+import { handleWheel, WheelClassifier } from './wheelGestures';
 
 // (aliased: the hooks lint rule treats any use* call as a React hook)
 const registerPlugin = MindMap.usePlugin.bind(MindMap);
@@ -319,6 +320,7 @@ export function MindMapView({
   const initialLayout = useRef(layout);
   useEffect(() => {
     let map: MindMap | null = null;
+    const wheelClassifier = new WheelClassifier();
     let initialized = false;
 
     // The Drag plugin looks for the node under the dragged one at most every 300 ms
@@ -395,11 +397,24 @@ export function MindMapView({
             onTogglePanel: (id) => togglePanelRef.current(id),
             onResizePanel: (id, size) => resizePanelRef.current(id, size),
           }),
-        // Right-button drag moves the canvas; the wheel zooms around the pointer.
+        // Right-button drag moves the canvas. Wheel input (wheelGestures.ts): the mouse
+        // wheel zooms around the pointer; on a touchpad two fingers pan and a pinch zooms.
         useLeftKeySelectionRightKeyDrag: true,
-        mousewheelAction: 'zoom',
-        mouseScaleCenterUseMousePosition: true,
-        mousewheelZoomActionReverse: true, // wheel up = zoom in
+        customHandleMousewheel: (e: WheelEvent) => {
+          if (!map) return;
+          const m = map;
+          handleWheel(
+            {
+              view: m.view,
+              toPos: (x, y) => m.toPos(x, y),
+              minScale: Number(m.opt.minZoomRatio ?? 20) / 100,
+              maxScale: Number(m.opt.maxZoomRatio ?? 400) / 100,
+              pageHeight: m.height,
+            },
+            wheelClassifier,
+            e,
+          );
+        },
         // The library must not change its own data: its shortcuts, text editor and
         // quick-add button are off, and drops are turned into treeOps moves.
         customCheckEnableShortcut: () => false,
@@ -782,7 +797,8 @@ function createPanelContent(node: MindMapNodeInstance, html: string, actions: No
   body.addEventListener('mousedown', (e) => e.stopPropagation());
   body.addEventListener('dblclick', (e) => e.stopPropagation());
   body.addEventListener('wheel', (e) => {
-    if (body.scrollHeight > body.clientHeight) e.stopPropagation();
+    // A pinch (Ctrl+wheel) still zooms the map; scrolling scrolls the panel when it can.
+    if (!e.ctrlKey && !e.metaKey && body.scrollHeight > body.clientHeight) e.stopPropagation();
   });
   panel.append(header, body, createPanelResizeHandle(panel, uid, actions));
   return panel;

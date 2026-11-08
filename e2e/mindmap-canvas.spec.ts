@@ -45,6 +45,55 @@ test('the mouse wheel zooms around the pointer', async ({ page }) => {
   await expect.poll(async () => (await center(page, '목표')).width).toBeLessThan(zoomedIn.width);
 });
 
+/** Wheel events as a laptop touchpad sends them (small, fractional; a pinch has ctrlKey). */
+const touchpad = (page: Page, at: { x: number; y: number }, steps: { dx?: number; dy: number; ctrl?: boolean }[]) =>
+  page.evaluate(
+    ({ at, steps }) => {
+      const target = document.elementFromPoint(at.x, at.y)!;
+      for (const s of steps) {
+        target.dispatchEvent(
+          new WheelEvent('wheel', {
+            deltaX: s.dx ?? 0,
+            deltaY: s.dy,
+            ctrlKey: !!s.ctrl,
+            clientX: at.x,
+            clientY: at.y,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      }
+    },
+    { at, steps },
+  );
+
+test('touchpad: two fingers pan the canvas, a pinch zooms around the fingers', async ({ page }) => {
+  await openDemoFile(page, ['기획', 'PRD.md'], 'mindmap');
+  await waitForNode(page, '목표');
+  const canvas = (await page.locator('.mindmap').boundingBox())!;
+  const empty = { x: canvas.x + 40, y: canvas.y + canvas.height - 40 };
+
+  // Two-finger move: 10 small steps of (-6.5, -4.5) → content moves +65, +45; no zoom.
+  const before = await center(page, '목표');
+  await touchpad(page, empty, Array.from({ length: 10 }, () => ({ dx: -6.5, dy: -4.5 })));
+  const panned = await center(page, '목표');
+  expect(panned.x - before.x).toBeCloseTo(65, -1);
+  expect(panned.y - before.y).toBeCloseTo(45, -1);
+  expect(panned.width).toBeCloseTo(before.width, 0);
+
+  // Spreading the fingers over the node zooms in around it.
+  await touchpad(page, panned, Array.from({ length: 10 }, () => ({ dy: -4.2, ctrl: true })));
+  const zoomed = await center(page, '목표');
+  expect(zoomed.width).toBeGreaterThan(panned.width * 1.3);
+  expect(Math.abs(zoomed.x - panned.x)).toBeLessThan(25);
+  expect(Math.abs(zoomed.y - panned.y)).toBeLessThan(25);
+
+  // Pinching zooms back out.
+  await touchpad(page, zoomed, Array.from({ length: 10 }, () => ({ dy: 4.2, ctrl: true })));
+  expect((await center(page, '목표')).width).toBeCloseTo(panned.width, 0);
+  await expect(page.locator('.topbar-title')).not.toContainText('●');
+});
+
 test('a node can become an in-canvas preview panel with its children hidden, and back', async ({ page }) => {
   await openDemoFile(page, ['기획', 'PRD.md'], 'mindmap');
   await waitForNode(page, '메모장처럼 가벼운 편집기');

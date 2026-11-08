@@ -35,7 +35,18 @@ declare module 'simple-mind-map' {
       emitNodeActiveEvent(node: MindMapNodeInstance | null): void;
       moveNodeToCenter(node: MindMapNodeInstance, resetScale?: boolean): void;
     };
-    view: { fit(): void };
+    view: {
+      fit(): void;
+      scale: number;
+      translateXY(x: number, y: number): void;
+      setScale(scale: number, cx: number, cy: number): void;
+      enlarge(cx: number, cy: number, isTouchPad: boolean): void;
+      narrow(cx: number, cy: number, isTouchPad: boolean): void;
+    };
+    opt: Record<string, unknown>;
+    height: number;
+    /** Client coordinates → coordinates inside the map container. */
+    toPos(clientX: number, clientY: number): { x: number; y: number };
     execCommand(name: string, ...args: unknown[]): void;
     setThemeConfig(config: unknown, notRender?: boolean): void;
     updateConfig(opt: Record<string, unknown>): void;
