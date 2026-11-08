@@ -1,10 +1,9 @@
 import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkGfm from 'remark-gfm';
 import remarkRehype from 'remark-rehype';
 import { toHtml } from 'hast-util-to-html';
 import type { Root as HastRoot } from 'hast';
 import type { TextEdit } from '../treeOps/treeOps';
+import { parseMarkdown } from './parse';
 
 /** One top-level block of the preview, tied to its source range. */
 export interface RenderedBlock {
@@ -14,7 +13,6 @@ export interface RenderedBlock {
   html: string;
 }
 
-const toMdast = unified().use(remarkParse).use(remarkGfm);
 // Raw HTML in the markdown is dropped (remark-rehype default), so the html is safe to inject.
 const toHast = unified().use(remarkRehype);
 
@@ -24,7 +22,17 @@ const toHast = unified().use(remarkRehype);
  * link definitions and footnotes still resolve across blocks.
  */
 export function renderBlocks(markdown: string): RenderedBlock[] {
-  const mdast = toMdast.parse(markdown);
+  // The preview and every open mind-map card render the same text: keep the last result.
+  if (lastRender?.markdown === markdown) return lastRender.blocks;
+  const blocks = renderBlocksUncached(markdown);
+  lastRender = { markdown, blocks };
+  return blocks;
+}
+
+let lastRender: { markdown: string; blocks: RenderedBlock[] } | null = null;
+
+function renderBlocksUncached(markdown: string): RenderedBlock[] {
+  const mdast = parseMarkdown(markdown); // shared, cached parse (read-only)
   const hast = toHast.runSync(mdast) as HastRoot;
   const blocks: RenderedBlock[] = [];
   for (const node of hast.children) {

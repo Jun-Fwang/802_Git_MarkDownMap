@@ -38,6 +38,19 @@ export interface OutlineNode {
  *   lists is a single root with a body (D-2).
  */
 export function buildOutline(markdown: string, fallbackTitle: string): OutlineNode {
+  const hit = outlineCache.find((e) => e.fallbackTitle === fallbackTitle && e.markdown === markdown);
+  if (hit) return hit.tree;
+  const tree = buildOutlineUncached(markdown, fallbackTitle);
+  outlineCache.unshift({ markdown, fallbackTitle, tree });
+  outlineCache.length = Math.min(outlineCache.length, 3);
+  return tree;
+}
+
+// Recent results: the mind map asks for the outline of the same text more than once per edit.
+// The returned tree is shared, so callers must not modify it.
+const outlineCache: { markdown: string; fallbackTitle: string; tree: OutlineNode }[] = [];
+
+function buildOutlineUncached(markdown: string, fallbackTitle: string): OutlineNode {
   const blocks = parseMarkdown(markdown).children;
   const h1s = blocks.filter((b) => b.type === 'heading' && b.depth === 1);
   const rootHeading = h1s.length === 1 && blocks[0] === h1s[0] ? (blocks[0] as Heading) : null;

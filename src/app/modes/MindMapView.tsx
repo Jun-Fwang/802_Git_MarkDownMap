@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import MindMap, { type MindMapNodeInstance } from 'simple-mind-map';
 import Drag from 'simple-mind-map/src/plugins/Drag.js';
+import './svgFastTranslate';
 import { dropTargetFromDrag, navigate, stableKeys, type Direction } from '../../core/outline/navigation';
 import { buildOutline, findNodeAtOffset, hasPreview, type OutlineNode } from '../../core/outline/outline';
 import {
@@ -43,6 +44,12 @@ const NEW_TOPIC = '새 주제';
 
 const SHORTCUTS =
   '클릭: 선택 · 끌기: 옮기기 · Tab: 하위 주제 · Enter: 다음 주제 · F2/더블클릭: 이름 바꾸기 · Delete: 삭제 · 방향키: 이동 · Ctrl+Z: 실행 취소';
+
+/** The parts of the library's Drag plugin instance that MindMapView adjusts. */
+interface DragInternals {
+  checkOverlapNode: () => void;
+  isDragging: boolean;
+}
 
 interface MindMapData {
   data: { text: string; uid: string; hasPreview: boolean; expand: boolean };
@@ -235,6 +242,31 @@ export function MindMapView({
   useEffect(() => {
     let map: MindMap | null = null;
     let initialized = false;
+
+    // The Drag plugin looks for the node under the dragged one at most every 300 ms
+    // and never re-checks on release, so a quick drop landed nowhere. Check more often
+    // while dragging, and once more right before the plugin handles the release
+    // (capture phase runs before its window "mouseup" listener).
+    let onReleaseCapture: (() => void) | null = null;
+    const fixDropDetection = (m: MindMap) => {
+      const drag = (m as unknown as { drag?: DragInternals }).drag;
+      if (!drag) return;
+      const checkNow = (Drag as unknown as { prototype: DragInternals }).prototype.checkOverlapNode.bind(drag);
+      let last = 0;
+      drag.checkOverlapNode = () => {
+        const now = performance.now();
+        if (now - last < 50) return;
+        last = now;
+        checkNow();
+      };
+      onReleaseCapture = () => {
+        if (drag.isDragging) checkNow();
+      };
+      window.addEventListener('mouseup', onReleaseCapture, true);
+    };
+    const unfixDropDetection = () => {
+      if (onReleaseCapture) window.removeEventListener('mouseup', onReleaseCapture, true);
+    };
     const onResize = () => map?.resize();
     const followView = () =>
       setCards((prev) =>
@@ -317,9 +349,11 @@ export function MindMapView({
       map.on('node_tree_render_end', onRenderEnd);
       mapRef.current = map;
       window.addEventListener('resize', onResize);
+      fixDropDetection(map);
     }, 0);
     return () => {
       clearTimeout(timer);
+      unfixDropDetection();
       window.removeEventListener('resize', onResize);
       map?.destroy();
       mapRef.current = null;
@@ -520,9 +554,37 @@ function RenameBox({
 
 // ----- node content & theme ---------------------------------------------------------------
 
+/**
+ * The library measures every custom node's HTML on every redraw (one forced layout
+ * per node: ~2 s for 1,000 nodes, PRD §6). A node's size depends only on its label,
+ * its 📄 button and whether it is the root, so sizes are cached by that key and a
+ * redraw after an edit only measures new or renamed nodes.
+ */
+const measuredSizes = new Map<string, { width: number; height: number }>();
+let measuringCached = false;
+function cacheNodeMeasurements(node: MindMapNodeInstance) {
+  if (measuringCached) return;
+  measuringCached = true;
+  const proto = Object.getPrototypeOf(node) as {
+    measureCustomNodeContentSize: (content: HTMLElement) => { width: number; height: number };
+  };
+  const measure = proto.measureCustomNodeContentSize;
+  proto.measureCustomNodeContentSize = function (this: unknown, content: HTMLElement) {
+    const key = content.dataset?.measureKey;
+    const hit = key ? measuredSizes.get(key) : undefined;
+    if (hit) return hit;
+    const size = measure.call(this, content);
+    if (key && size.width > 0) measuredSizes.set(key, size);
+    return size;
+  };
+}
+
 function createNodeContent(node: MindMapNodeInstance, onPreview: (id: string) => void): HTMLElement {
+  cacheNodeMeasurements(node);
+  const isRoot = (node as unknown as { isRoot: boolean }).isRoot;
   const wrap = document.createElement('div');
-  wrap.className = 'mm-node' + ((node as unknown as { isRoot: boolean }).isRoot ? ' root' : '');
+  wrap.className = 'mm-node' + (isRoot ? ' root' : '');
+  wrap.dataset.measureKey = `${isRoot ? 'r' : 'n'}|${node.getData('hasPreview') ? 1 : 0}|${String(node.getData('text'))}`;
   const label = document.createElement('span');
   label.textContent = String(node.getData('text'));
   wrap.appendChild(label);

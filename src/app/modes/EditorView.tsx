@@ -23,7 +23,17 @@ export interface EditorHandle {
   getAnchor(): number;
   /** Scrolls so `offset` is at the top and puts the cursor there. */
   reveal(offset: number): void;
+  /** Reports a delayed change now (see LARGE_DOC); call before another view reads the text. */
+  flushChange(): void;
 }
+
+/**
+ * Above this size, copying the whole text out of the editor on every keystroke
+ * (a new 2 MB string at 1 MB of Korean text) costs more than the 16 ms typing
+ * budget (PRD §6), so changes are reported after a short pause in typing.
+ */
+const LARGE_DOC = 200_000;
+const LARGE_DOC_DELAY_MS = 150;
 
 interface EditorViewProps {
   /** Initial text. Later changes to this prop are ignored — remount (key) to load another file. */
@@ -42,6 +52,18 @@ export function EditorView({ initialText, onChange, hidden, handle }: EditorView
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<CMView | null>(null);
   const onChangeRef = useRef(onChange);
+  const pendingChange = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const reportChange = () => {
+    if (pendingChange.current) clearTimeout(pendingChange.current);
+    pendingChange.current = null;
+    const view = viewRef.current;
+    if (view) onChangeRef.current(view.state.doc.toString());
+  };
+  const reportChangeRef = useRef(reportChange);
+  useEffect(() => {
+    reportChangeRef.current = reportChange;
+  });
 
   useImperativeHandle(
     handle,
@@ -70,6 +92,9 @@ export function EditorView({ initialText, onChange, hidden, handle }: EditorView
         const pos = Math.min(offset, view.state.doc.length);
         view.dispatch({ selection: { anchor: pos }, effects: CMView.scrollIntoView(pos, { y: 'start', yMargin: 24 }) });
       },
+      flushChange: () => {
+        if (pendingChange.current) reportChangeRef.current();
+      },
     }),
     [initialText],
   );
@@ -95,7 +120,13 @@ export function EditorView({ initialText, onChange, hidden, handle }: EditorView
           EditorState.phrases.of(KOREAN_PHRASES),
           editorTheme,
           CMView.updateListener.of((update) => {
-            if (update.docChanged) onChangeRef.current(update.state.doc.toString());
+            if (!update.docChanged) return;
+            if (update.state.doc.length < LARGE_DOC) {
+              reportChangeRef.current();
+            } else {
+              if (pendingChange.current) clearTimeout(pendingChange.current);
+              pendingChange.current = setTimeout(() => reportChangeRef.current(), LARGE_DOC_DELAY_MS);
+            }
           }),
         ],
       }),
@@ -103,6 +134,7 @@ export function EditorView({ initialText, onChange, hidden, handle }: EditorView
     viewRef.current = view;
     view.focus();
     return () => {
+      if (pendingChange.current) clearTimeout(pendingChange.current);
       view.destroy();
       viewRef.current = null;
     };

@@ -116,6 +116,8 @@ export function Workspace({
     const prev = prevMode.current;
     prevMode.current = mode;
     if (prev === mode) return;
+    // A large document's last keystrokes may not be reported yet; the other views need them.
+    editorHandle.current?.flushChange();
     if (prev === 'editor') anchorRef.current = editorHandle.current?.getAnchor() ?? anchorRef.current;
     if (mode === 'editor') editorHandle.current?.reveal(anchorRef.current);
   }, [mode]);
@@ -491,7 +493,7 @@ export function Workspace({
             ) : (
               <span>{dirty ? '저장 안 됨' : '저장됨'}</span>
             )}
-            <span>{countWords(doc.text).toLocaleString()} 단어</span>
+            <WordCount text={doc.text} />
           </>
         ) : (
           <span>{doc ? fileName : '열린 문서 없음'}</span>
@@ -548,3 +550,16 @@ function FileMenu({ items, onClose }: { items: MenuItem[]; onClose: () => void }
 
 const stripExt = (name: string) => name.replace(/\.(md|markdown)$/i, '');
 const countWords = (text: string) => (text.trim() ? text.trim().split(/\s+/).length : 0);
+
+/**
+ * Word count for the status bar, recounted 250 ms after typing stops: counting a
+ * large document on every keystroke would cost more than the 16 ms typing budget.
+ */
+function WordCount({ text }: { text: string }) {
+  const [count, setCount] = useState(() => countWords(text));
+  useEffect(() => {
+    const t = setTimeout(() => setCount(countWords(text)), 250);
+    return () => clearTimeout(t);
+  }, [text]);
+  return <span>{count.toLocaleString()} 단어</span>;
+}
