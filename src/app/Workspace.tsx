@@ -13,11 +13,19 @@ import { MODES, type Mode } from './modes/modes';
 import type { TextEdit } from '../core/treeOps/treeOps';
 import { confirmDiscard, guardWindowClose, listenFileDrop, setWindowTitle } from './platform';
 
-/** The open document. `text` is the single source of truth that every mode shows. */
-type Doc =
-  | { status: 'loading'; path: string }
-  | { status: 'error'; path: string; message: string }
-  | { status: 'ok'; path: string; text: string; savedText: string; saveError?: string };
+/**
+ * The open document. `text` is the single source of truth that every mode shows.
+ * `path` is null for a new, never-saved document; `id` changes for every opened
+ * document (not on Save As), so views and undo history start fresh only then.
+ */
+type Doc = { id: number; path: string | null } & (
+  | { status: 'loading' }
+  | { status: 'error'; message: string }
+  | { status: 'ok'; text: string; savedText: string; saveError?: string }
+);
+
+const UNTITLED = '제목 없음.md';
+const parentDir = (path: string) => path.replace(/[\\/][^\\/]*$/, '') || null;
 
 interface WorkspaceProps {
   mode: Mode;
@@ -41,9 +49,12 @@ export function Workspace({
   const [rootPath, setRootPath] = useState<string | null>(null);
   const [doc, setDoc] = useState<Doc | null>(null);
   const latestRequest = useRef<string | null>(null);
+  const nextDocId = useRef(1);
+  const [explorerVersion, setExplorerVersion] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const dirty = doc?.status === 'ok' && doc.text !== doc.savedText;
-  const fileName = doc ? baseName(doc.path) : null;
+  const fileName = doc ? (doc.path ? baseName(doc.path) : UNTITLED) : null;
 
   // The editor holds the live text; the preview may hold an unfinished block edit.
   const editorHandle = useRef<EditorHandle>(null);
@@ -67,7 +78,7 @@ export function Workspace({
     () =>
       guardWindowClose(flushAndCheckDirty, () => {
         const current = docRef.current;
-        return current ? baseName(current.path) : '';
+        return current ? (current.path ? baseName(current.path) : UNTITLED) : '';
       }),
     [flushAndCheckDirty],
   );
@@ -107,14 +118,30 @@ export function Workspace({
     if (flushAndCheckDirty() && !(await confirmDiscard(fileName!))) return;
     anchorRef.current = 0;
     latestRequest.current = path;
-    setDoc({ status: 'loading', path });
+    const id = nextDocId.current++;
+    setDoc({ id, path, status: 'loading' });
     try {
       const text = await fileSystem.readTextFile(path);
       // Ignore a slow read that finished after the user already picked another file.
-      if (latestRequest.current === path) setDoc({ status: 'ok', path, text, savedText: text });
+      if (latestRequest.current === path) setDoc({ id, path, status: 'ok', text, savedText: text });
     } catch (err) {
-      if (latestRequest.current === path) setDoc({ status: 'error', path, message: String(err) });
+      if (latestRequest.current === path) setDoc({ id, path, status: 'error', message: String(err) });
     }
+  };
+
+  /** Ctrl+N: an empty, untitled document (saved with Save As). */
+  const newFile = async () => {
+    if (flushAndCheckDirty() && !(await confirmDiscard(fileName!))) return;
+    anchorRef.current = 0;
+    latestRequest.current = null;
+    setDoc({ id: nextDocId.current++, path: null, status: 'ok', text: '', savedText: '' });
+    onModeChange('editor');
+  };
+
+  /** Ctrl+O: pick a markdown file anywhere on disk. */
+  const openFileDialog = async () => {
+    const path = await fileSystem.pickFile();
+    if (path) await openFile(path);
   };
 
   // ----- drag & drop from Windows Explorer (like VS Code) -----
@@ -166,19 +193,47 @@ export function Workspace({
     [],
   );
 
+  /** Writes the document to `target` (its own path, or a new one for Save As). */
+  const writeTo = useCallback(async (id: number, target: string, text: string) => {
+    try {
+      await fileSystem.writeTextFile(target, text);
+      setDoc((prev) => (prev?.status === 'ok' && prev.id === id ? { ...prev, path: target, savedText: text } : prev));
+      return true;
+    } catch (err) {
+      setDoc((prev) => (prev?.status === 'ok' && prev.id === id ? { ...prev, saveError: String(err) } : prev));
+      return false;
+    }
+  }, []);
+
+  /** Ctrl+Shift+S (and Ctrl+S on an untitled document). */
+  const saveAs = useCallback(async () => {
+    modeHandle.current?.flush();
+    if (doc?.status !== 'ok') return;
+    const text = editorHandle.current?.getText() ?? doc.text;
+    let target = await fileSystem.pickSavePath(
+      doc.path ? baseName(doc.path) : UNTITLED,
+      doc.path ? parentDir(doc.path) : rootPath,
+    );
+    if (!target) return;
+    if (!/\.(md|markdown)$/i.test(target)) target += '.md';
+    if (await writeTo(doc.id, target, text)) setExplorerVersion((v) => v + 1);
+  }, [doc, rootPath, writeTo]);
+
   const save = useCallback(async () => {
     modeHandle.current?.flush();
     if (doc?.status !== 'ok') return;
-    const { path } = doc;
+    if (!doc.path) return saveAs();
     const text = editorHandle.current?.getText() ?? doc.text;
     if (text === doc.savedText) return;
-    try {
-      await fileSystem.writeTextFile(path, text);
-      setDoc((prev) => (prev?.status === 'ok' && prev.path === path ? { ...prev, savedText: text } : prev));
-    } catch (err) {
-      setDoc((prev) => (prev?.status === 'ok' && prev.path === path ? { ...prev, saveError: String(err) } : prev));
-    }
-  }, [doc]);
+    await writeTo(doc.id, doc.path, text);
+  }, [doc, saveAs, writeTo]);
+
+  const newFileRef = useRef(newFile);
+  const openFileDialogRef = useRef(openFileDialog);
+  useEffect(() => {
+    newFileRef.current = newFile;
+    openFileDialogRef.current = openFileDialog;
+  });
 
   // Ctrl+S saves from any mode. Outside the Editor, Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) use the
   // editor's history too, so there is one undo history for every mode (PRD C-5).
@@ -186,9 +241,14 @@ export function Workspace({
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const key = e.key.toLowerCase();
-      if (key === 's' && !e.shiftKey) {
+      // Ctrl+S save · Ctrl+Shift+S save as · Ctrl+N new · Ctrl+O open (PRD C-1)
+      let command: (() => unknown) | null = null;
+      if (key === 's') command = e.shiftKey ? saveAs : save;
+      else if (key === 'n' && !e.shiftKey) command = newFileRef.current;
+      else if (key === 'o' && !e.shiftKey) command = openFileDialogRef.current;
+      if (command) {
         e.preventDefault();
-        void save();
+        void command();
         return;
       }
       if (mode === 'editor' || isTextInput(e.target)) return;
@@ -202,7 +262,7 @@ export function Workspace({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [save, mode]);
+  }, [save, saveAs, mode]);
 
   return (
     <div className="app">
@@ -215,6 +275,30 @@ export function Workspace({
         >
           <Icon name="sidebar" />
         </button>
+        <div className="file-menu">
+          <button
+            className={`icon-btn${menuOpen ? ' active' : ''}`}
+            onClick={() => setMenuOpen((v) => !v)}
+            title="파일"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+          >
+            <Icon name="menu" />
+          </button>
+          {menuOpen && (
+            <FileMenu
+              onClose={() => setMenuOpen(false)}
+              items={[
+                ['새 파일', 'Ctrl+N', newFile],
+                ['파일 열기…', 'Ctrl+O', openFileDialog],
+                ['폴더 열기…', '', openFolder],
+                null,
+                ['저장', 'Ctrl+S', save, doc?.status !== 'ok'],
+                ['다른 이름으로 저장…', 'Ctrl+Shift+S', saveAs, doc?.status !== 'ok'],
+              ]}
+            />
+          )}
+        </div>
         <span className="topbar-title">
           {fileName ? (
             <>
@@ -271,13 +355,14 @@ export function Workspace({
           selectedPath={doc?.path ?? null}
           onOpenFolder={openFolder}
           onSelectFile={openFile}
+          version={explorerVersion}
         />
         <section className="document">
           {doc?.status === 'ok' ? (
             <>
-              {/* Keyed by path: a new file gets a fresh editor (and undo history). */}
+              {/* Keyed by document id: another file gets a fresh editor and undo history; Save As keeps them. */}
               <EditorView
-                key={`editor:${doc.path}`}
+                key={`editor:${doc.id}`}
                 initialText={doc.text}
                 onChange={onTextChange}
                 hidden={mode !== 'editor'}
@@ -285,7 +370,7 @@ export function Workspace({
               />
               {mode === 'preview' && (
                 <PreviewView
-                  key={`preview:${doc.path}`}
+                  key={`preview:${doc.id}`}
                   text={doc.text}
                   onEdit={applyEdit}
                   getInitialAnchor={getInitialAnchor}
@@ -295,7 +380,7 @@ export function Workspace({
               )}
               {mode === 'mindmap' && (
                 <MindMapView
-                  key={`mindmap:${doc.path}`}
+                  key={`mindmap:${doc.id}`}
                   text={doc.text}
                   fileName={stripExt(fileName!)}
                   onEdit={applyEdit}
@@ -314,11 +399,19 @@ export function Workspace({
             <div className="document-empty">
               <h1>MarkDownMap</h1>
               <p>왼쪽 탐색기에서 폴더를 열고 .md 파일을 선택하세요.</p>
+              <p className="empty-actions">
+                <button className="primary-btn" onClick={newFile}>
+                  새 파일
+                </button>
+                <button className="secondary-btn" onClick={openFileDialog}>
+                  파일 열기
+                </button>
+              </p>
               {isDesktop && <p className="hint">Windows 탐색기에서 폴더나 .md 파일을 이 창으로 끌어와도 됩니다.</p>}
               {!isDesktop && <p className="hint">브라우저에서 실행 중이라 실제 디스크 대신 데모 폴더를 보여줍니다.</p>}
               <p className="hint">
-                <kbd>Ctrl</kbd>+<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> 모드 전환 · <kbd>Ctrl</kbd>+<kbd>S</kbd> 저장 ·{' '}
-                <kbd>Ctrl</kbd>+<kbd>B</kbd> 탐색기
+                <kbd>Ctrl</kbd>+<kbd>N</kbd> 새 파일 · <kbd>Ctrl</kbd>+<kbd>O</kbd> 열기 · <kbd>Ctrl</kbd>+<kbd>S</kbd>{' '}
+                저장 · <kbd>Ctrl</kbd>+<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> 모드 · <kbd>Ctrl</kbd>+<kbd>B</kbd> 탐색기
               </p>
             </div>
           )}
@@ -328,7 +421,7 @@ export function Workspace({
       <footer className="statusbar">
         {doc?.status === 'ok' ? (
           <>
-            <span title={doc.path}>{fileName}</span>
+            <span title={doc.path ?? '아직 저장하지 않은 새 파일'}>{fileName}</span>
             {doc.saveError ? (
               <span className="status-error" title={doc.saveError}>
                 저장 실패
@@ -344,6 +437,49 @@ export function Workspace({
         {notice && <span className="status-notice">{notice}</span>}
         <span className="status-mode">{MODES.find((m) => m.id === mode)!.label}</span>
       </footer>
+    </div>
+  );
+}
+
+type MenuItem = [label: string, shortcut: string, run: () => unknown, disabled?: boolean] | null;
+
+/** Small dropdown for file commands; closes on choice, Esc or a click outside. */
+function FileMenu({ items, onClose }: { items: MenuItem[]; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      if (!ref.current?.parentElement?.contains(e.target as Node)) onClose();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [onClose]);
+  return (
+    <div className="menu" role="menu" ref={ref}>
+      {items.map((item, i) =>
+        item ? (
+          <button
+            key={item[0]}
+            role="menuitem"
+            disabled={item[3]}
+            onClick={() => {
+              onClose();
+              void item[2]();
+            }}
+          >
+            <span>{item[0]}</span>
+            {item[1] && <kbd>{item[1]}</kbd>}
+          </button>
+        ) : (
+          <hr key={`sep-${i}`} />
+        ),
+      )}
     </div>
   );
 }

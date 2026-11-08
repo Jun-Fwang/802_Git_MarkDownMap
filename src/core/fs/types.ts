@@ -12,6 +12,10 @@ export interface FsEntry {
 export interface FileSystem {
   /** Asks the user to pick a folder. Resolves to null when cancelled. */
   pickFolder(): Promise<string | null>;
+  /** Asks the user to pick a markdown file to open. */
+  pickFile(): Promise<string | null>;
+  /** Asks where to save a file (Save As). */
+  pickSavePath(defaultName: string, defaultDir: string | null): Promise<string | null>;
   /** Direct children of a folder (unsorted, unfiltered). */
   readDir(path: string): Promise<FsEntry[]>;
   readTextFile(path: string): Promise<string>;

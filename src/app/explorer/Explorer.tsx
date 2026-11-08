@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { baseName, fileSystem, type FsEntry } from '../../core/fs';
 import { isMarkdownFile, sortEntries } from '../../core/explorer/entries';
 import { Icon } from '../Icon';
@@ -19,13 +19,15 @@ interface ExplorerProps {
   selectedPath: string | null;
   onOpenFolder: () => void;
   onSelectFile: (path: string) => void;
+  /** Bump to re-read the open folders (e.g. after a file was saved into the tree). */
+  version: number;
 }
 
 /**
  * VS Code-like file tree. Folder contents are read lazily, only when a folder
  * is expanded, so opening a huge folder stays fast.
  */
-export function Explorer({ hidden, rootPath, selectedPath, onOpenFolder, onSelectFile }: ExplorerProps) {
+export function Explorer({ hidden, rootPath, selectedPath, onOpenFolder, onSelectFile, version }: ExplorerProps) {
   const [listings, setListings] = useState<Map<string, Listing>>(new Map());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
@@ -67,6 +69,21 @@ export function Explorer({ hidden, rootPath, selectedPath, onOpenFolder, onSelec
   };
 
   const collapseAll = () => setExpanded(new Set());
+
+  // Re-read the root and the open folders when the parent bumps the version.
+  const lastVersion = useRef(version);
+  useEffect(() => {
+    if (version === lastVersion.current || !rootPath) return;
+    lastVersion.current = version;
+    let alive = true;
+    const paths = [rootPath, ...expanded];
+    void Promise.all(paths.map(async (p) => [p, await readListing(p)] as const)).then((results) => {
+      if (alive) setListings(new Map(results));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [version, rootPath, expanded]);
 
   const renderLevel = (path: string, depth: number) => {
     const listing = listings.get(path);

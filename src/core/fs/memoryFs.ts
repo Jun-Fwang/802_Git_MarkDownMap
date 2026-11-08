@@ -26,6 +26,14 @@ export function createMemoryFs(rootName: string, tree: MemoryTree): FileSystem {
     async pickFolder() {
       return rootPath;
     },
+    // Browser demo only: plain prompts instead of OS dialogs.
+    async pickFile() {
+      return window.prompt('열 파일 경로', joinPath(rootPath, 'README.md'));
+    },
+    async pickSavePath(defaultName, defaultDir) {
+      const name = window.prompt('저장할 파일 이름', defaultName);
+      return name ? joinPath(defaultDir ?? rootPath, name) : null;
+    },
     async readDir(path) {
       const node = lookup(path);
       if (typeof node !== 'object') throw new Error(`폴더가 아닙니다: ${path}`);

@@ -1,7 +1,9 @@
-import { open } from '@tauri-apps/plugin-dialog';
+import { open, save } from '@tauri-apps/plugin-dialog';
 import { readDir, readTextFile, stat, writeTextFile } from '@tauri-apps/plugin-fs';
 import { joinPath } from './paths';
 import type { FileSystem } from './types';
+
+const MARKDOWN_FILTER = [{ name: 'Markdown', extensions: ['md', 'markdown'] }];
 
 export const tauriFs: FileSystem = {
   async pickFolder() {
@@ -9,6 +11,21 @@ export const tauriFs: FileSystem = {
     // to the fs scope, so the app can read only what the user chose.
     const picked = await open({ directory: true, recursive: true, multiple: false, title: '폴더 열기' });
     return typeof picked === 'string' ? picked : null;
+  },
+
+  // The dialog plugin also adds a picked file / save path to the fs scope.
+  async pickFile() {
+    const picked = await open({ multiple: false, directory: false, title: '파일 열기', filters: MARKDOWN_FILTER });
+    return typeof picked === 'string' ? picked : null;
+  },
+
+  async pickSavePath(defaultName, defaultDir) {
+    const picked = await save({
+      title: '다른 이름으로 저장',
+      defaultPath: defaultDir ? joinPath(defaultDir, defaultName) : defaultName,
+      filters: MARKDOWN_FILTER,
+    });
+    return picked ?? null;
   },
 
   async readDir(path) {
