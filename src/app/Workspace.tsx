@@ -3,6 +3,7 @@ import { baseName, fileSystem, isDesktop } from '../core/fs';
 import { classifyDropped } from '../core/fs/drop';
 import { Explorer } from './explorer/Explorer';
 import { isTextInput } from './dom';
+import { THEME_LABEL, type ThemePref } from './theme';
 import { Icon } from './Icon';
 import { EditorView, type EditorHandle } from './modes/EditorView';
 import { MindMapView } from './modes/MindMapView';
@@ -23,9 +24,20 @@ interface WorkspaceProps {
   onModeChange: (mode: Mode) => void;
   explorerVisible: boolean;
   onToggleExplorer: () => void;
+  theme: ThemePref;
+  onCycleTheme: () => void;
+  dark: boolean;
 }
 
-export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplorer }: WorkspaceProps) {
+export function Workspace({
+  mode,
+  onModeChange,
+  explorerVisible,
+  onToggleExplorer,
+  theme,
+  onCycleTheme,
+  dark,
+}: WorkspaceProps) {
   const [rootPath, setRootPath] = useState<string | null>(null);
   const [doc, setDoc] = useState<Doc | null>(null);
   const latestRequest = useRef<string | null>(null);
@@ -218,6 +230,14 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
             'MarkDownMap'
           )}
         </span>
+        <button
+          className="icon-btn"
+          onClick={onCycleTheme}
+          title={`테마: ${THEME_LABEL[theme]} (클릭해서 바꾸기)`}
+          aria-label={`테마: ${THEME_LABEL[theme]}`}
+        >
+          <Icon name={theme === 'system' ? 'theme-system' : theme === 'light' ? 'sun' : 'moon'} />
+        </button>
         <div className="mode-switch" role="tablist" aria-label="보기 모드">
           {MODES.map((m) => (
             <button
@@ -282,6 +302,7 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
                   getInitialAnchor={getInitialAnchor}
                   onAnchorChange={onAnchorChange}
                   handle={modeHandle}
+                  dark={dark}
                 />
               )}
             </>

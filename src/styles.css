@@ -18,6 +18,7 @@
   color-scheme: light;
 }
 
+/* Dark palette: follows the OS unless the user picked a theme (data-theme on <html>). */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --bg: #1e1f22;
@@ -34,6 +35,22 @@
     --md-number: #79c0ff;
     color-scheme: dark;
   }
+}
+
+:root[data-theme='dark'] {
+  --bg: #1e1f22;
+  --bg-soft: #26282c;
+  --fg: #e6e6e6;
+  --fg-muted: #9aa0a6;
+  --border: #3a3d42;
+  --accent: #6ea8ff;
+  --md-heading: #79b8ff;
+  --md-marker: #ffab70;
+  --md-code: #f0b37e;
+  --md-keyword: #ff7b72;
+  --md-string: #a5d6ff;
+  --md-number: #79c0ff;
+  color-scheme: dark;
 }
 
 * {
@@ -67,7 +84,7 @@ a {
 
 .topbar {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto 1fr auto auto;
   align-items: center;
   gap: 10px;
   padding: 4px 10px;

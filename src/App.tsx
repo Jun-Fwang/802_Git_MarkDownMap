@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { MODES, type Mode } from './app/modes/modes';
+import { nextTheme, useTheme, type ThemePref } from './app/theme';
 import { Workspace } from './app/Workspace';
 
 const EXPLORER_KEY = 'markdownmap.explorerVisible';
 const MODE_KEY = 'markdownmap.mode';
+const THEME_KEY = 'markdownmap.theme';
 
 const readStored = <T,>(key: string, fallback: T, parse: (raw: string) => T | undefined): T => {
   try {
@@ -29,7 +31,15 @@ export default function App() {
     readStored<Mode>(MODE_KEY, 'editor', (raw) => MODES.find((m) => m.id === raw)?.id),
   );
 
+  const [theme, setTheme] = useState<ThemePref>(() =>
+    readStored<ThemePref>(THEME_KEY, 'system', (raw) =>
+      ['system', 'light', 'dark'].includes(raw) ? (raw as ThemePref) : undefined,
+    ),
+  );
+  const dark = useTheme(theme);
+
   useEffect(() => store(EXPLORER_KEY, String(explorerVisible)), [explorerVisible]);
+  useEffect(() => store(THEME_KEY, theme), [theme]);
   useEffect(() => store(MODE_KEY, mode), [mode]);
 
   // Ctrl+B: explorer (as in VS Code). Ctrl+1/2/3: Editor / Preview / MindMap (PRD C-2).
@@ -58,6 +68,9 @@ export default function App() {
       onModeChange={setMode}
       explorerVisible={explorerVisible}
       onToggleExplorer={() => setExplorerVisible((v) => !v)}
+      theme={theme}
+      onCycleTheme={() => setTheme(nextTheme)}
+      dark={dark}
     />
   );
 }

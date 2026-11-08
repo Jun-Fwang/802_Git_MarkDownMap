@@ -12,6 +12,9 @@ const PATHS: Record<string, string> = {
   sidebar: 'M1.5 2.5h13v11h-13zM6 2.5v11',
   fit: 'M2 5.5V2h3.5M10.5 2H14v3.5M14 10.5V14h-3.5M5.5 14H2v-3.5',
   close: 'M4 4l8 8M12 4l-8 8',
+  sun: 'M8 5a3 3 0 100 6 3 3 0 000-6zM8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3 3l1 1M12 12l1 1M3 13l1-1M12 4l1-1',
+  moon: 'M13.5 9.5A5.5 5.5 0 016.5 2.5a5.5 5.5 0 107 7z',
+  'theme-system': 'M2 3h12v8H2zM6 14h4M8 11v3M8 4.5v5a2.5 2.5 0 000-5z',
 };
 
 export function Icon({ name, className }: { name: keyof typeof PATHS | string; className?: string }) {

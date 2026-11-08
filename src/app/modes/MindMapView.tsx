@@ -93,6 +93,8 @@ interface MindMapViewProps {
   getInitialAnchor: () => number;
   onAnchorChange: (offset: number) => void;
   handle: Ref<EditFlushHandle>;
+  /** Dark theme in effect (PRD C-6). */
+  dark: boolean;
 }
 
 /**
@@ -102,15 +104,23 @@ interface MindMapViewProps {
  * trusted, the map is simply redrawn from the re-parsed document.
  * Mounted only while visible: the library cannot lay out inside a hidden element.
  */
-export function MindMapView({ text, fileName, onEdit, getInitialAnchor, onAnchorChange, handle }: MindMapViewProps) {
+export function MindMapView({
+  text,
+  fileName,
+  onEdit,
+  getInitialAnchor,
+  onAnchorChange,
+  handle,
+  dark,
+}: MindMapViewProps) {
   const outline = useMemo(() => buildOutline(text, fileName), [text, fileName]);
   const nodesById = useMemo(() => indexById(outline), [outline]);
   const keys = useMemo(() => stableKeys(outline), [outline]);
 
   // Latest values for the library callbacks, which are registered once.
-  const latest = useRef({ text, outline, nodesById, keys, fileName, onEdit, onAnchorChange, getInitialAnchor });
+  const latest = useRef({ text, outline, nodesById, keys, fileName, onEdit, onAnchorChange, getInitialAnchor, dark });
   useEffect(() => {
-    latest.current = { text, outline, nodesById, keys, fileName, onEdit, onAnchorChange, getInitialAnchor };
+    latest.current = { text, outline, nodesById, keys, fileName, onEdit, onAnchorChange, getInitialAnchor, dark };
   });
 
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -264,7 +274,7 @@ export function MindMapView({ text, fileName, onEdit, getInitialAnchor, onAnchor
         el: mapElRef.current!,
         data: toMindMapData(outline, keys, collapsed.current),
         layout: initialLayout.current,
-        themeConfig: mindMapTheme(),
+        themeConfig: mindMapTheme(latest.current.dark),
         isUseCustomNodeContent: true,
         customCreateNodeContent: (node: MindMapNodeInstance) => createNodeContent(node, toggleCard),
         // The library must not change its own data: its shortcuts, text editor and
@@ -273,7 +283,7 @@ export function MindMapView({ text, fileName, onEdit, getInitialAnchor, onAnchor
         beforeTextEdit: () => false,
         isShowCreateChildBtnIcon: false,
         // Selection / hover outline in the app accent color.
-        hoverRectColor: mindMapAccent(),
+        hoverRectColor: mindMapAccent(latest.current.dark),
         hoverRectPadding: 3,
         beforeDragEnd: ({ overlapNodeUid, prevNodeUid, nextNodeUid, beingDragNodeList }) => {
           const target = dropTargetFromDrag({ overlapNodeUid, prevNodeUid, nextNodeUid });
@@ -325,6 +335,17 @@ export function MindMapView({ text, fileName, onEdit, getInitialAnchor, onAnchor
     }
     mapRef.current?.setData(toMindMapData(outline, keys, collapsed.current));
   }, [outline, keys]);
+
+  // Theme switched while the map is open.
+  const firstDark = useRef(true);
+  useEffect(() => {
+    if (firstDark.current) {
+      firstDark.current = false;
+      return;
+    }
+    mapRef.current?.updateConfig({ hoverRectColor: mindMapAccent(dark) });
+    mapRef.current?.setThemeConfig(mindMapTheme(dark));
+  }, [dark]);
 
   // ----- keyboard (XMind-style, PRD M-5) ----------------------------------------------------
 
@@ -522,14 +543,12 @@ function createNodeContent(node: MindMapNodeInstance, onPreview: (id: string) =>
   return wrap;
 }
 
-const prefersDark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
-const mindMapAccent = () => (prefersDark() ? '#6ea8ff' : '#2f6feb');
+const mindMapAccent = (dark: boolean) => (dark ? '#6ea8ff' : '#2f6feb');
 
 /** Library theme matching the app's light/dark palette (node text colors come from CSS). */
-function mindMapTheme() {
-  const dark = prefersDark();
+function mindMapTheme(dark: boolean) {
   const line = dark ? '#5b6370' : '#b8c0cc';
-  const accent = mindMapAccent();
+  const accent = mindMapAccent(dark);
   return {
     backgroundColor: 'transparent',
     lineColor: line,

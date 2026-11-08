@@ -37,6 +37,8 @@ declare module 'simple-mind-map' {
     };
     view: { fit(): void };
     execCommand(name: string, ...args: unknown[]): void;
+    setThemeConfig(config: unknown, notRender?: boolean): void;
+    updateConfig(opt: Record<string, unknown>): void;
     setData(data: unknown): void;
     setLayout(layout: string): void;
     resize(): void;
