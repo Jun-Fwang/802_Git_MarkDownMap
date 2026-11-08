@@ -92,6 +92,16 @@ test('touchpad: two fingers pan the canvas, a pinch zooms around the fingers', a
   await touchpad(page, zoomed, Array.from({ length: 10 }, () => ({ dy: 4.2, ctrl: true })));
   expect((await center(page, '목표')).width).toBeCloseTo(panned.width, 0);
   await expect(page.locator('.topbar-title')).not.toContainText('●');
+
+  // The hidden diagnostics (Ctrl+Alt+W) show how each event was taken.
+  await page.keyboard.press('Control+Alt+w');
+  const debug = page.getByLabel('휠 입력 진단');
+  await touchpad(page, empty, [{ dx: 3, dy: 2.5 }]);
+  await expect(debug).toContainText('이동  3.0  2.5');
+  await touchpad(page, empty, [{ dy: -2, ctrl: true }]);
+  await expect(debug).toContainText('핀치');
+  await page.keyboard.press('Control+Alt+w');
+  await expect(debug).toHaveCount(0);
 });
 
 test('a node can become an in-canvas preview panel with its children hidden, and back', async ({ page }) => {

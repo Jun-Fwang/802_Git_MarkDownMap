@@ -171,6 +171,8 @@ export function MindMapView({
   const [layout, setLayout] = useState<Layout>(readLayout);
   const [cards, setCards] = useState<Card[]>([]);
   const [rename, setRename] = useState<Rename | null>(null);
+  const [wheelLog, setWheelLog] = useState<string[] | null>(null);
+  const wheelLogOn = useRef(false);
   const renameRef = useRef<RenameBoxHandle>(null);
   const cardHandles = useRef(new Map<string, EditFlushHandle>());
   const collapsed = useRef(viewState.collapsed);
@@ -403,7 +405,7 @@ export function MindMapView({
         customHandleMousewheel: (e: WheelEvent) => {
           if (!map) return;
           const m = map;
-          handleWheel(
+          const kind = handleWheel(
             {
               view: m.view,
               toPos: (x, y) => m.toPos(x, y),
@@ -414,6 +416,12 @@ export function MindMapView({
             wheelClassifier,
             e,
           );
+          if (wheelLogOn.current) {
+            const label = { pan: '이동', pinch: '핀치', notch: '휠' }[kind];
+            const legacy = (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY;
+            const line = `${label}  ${e.deltaX.toFixed(1)}  ${e.deltaY.toFixed(1)}  ${legacy ?? '-'}  ${e.ctrlKey ? 'ctrl' : '-'}  ${e.deltaMode}`;
+            setWheelLog((prev) => [line, ...(prev ?? [])].slice(0, 12));
+          }
         },
         // The library must not change its own data: its shortcuts, text editor and
         // quick-add button are off, and drops are turned into treeOps moves.
@@ -544,6 +552,20 @@ export function MindMapView({
     return () => window.removeEventListener('keydown', onKey);
   }, [apply, selectNode, startRename, currentData]);
 
+  // Hidden wheel diagnostics (Ctrl+Alt+W): what each wheel / touchpad event carried and
+  // how it was taken, to tune wheelGestures.ts on real devices.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.altKey && (e.key === 'w' || e.key === 'W')) {
+        e.preventDefault();
+        wheelLogOn.current = !wheelLogOn.current;
+        setWheelLog(wheelLogOn.current ? [] : null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const changeLayout = (value: Layout) => {
     setLayout(value);
     mapRef.current?.setLayout(value);
@@ -559,6 +581,15 @@ export function MindMapView({
     <div className="mindmap" ref={canvasRef} onContextMenu={(e) => e.preventDefault()}>
       {/* The library owns this element (destroy() clears its innerHTML); React content lives beside it. */}
       <div className="mindmap-canvas" ref={mapElRef} />
+      {wheelLog && (
+        <div className="mindmap-wheel-debug" aria-label="휠 입력 진단">
+          <div>휠 진단 (Ctrl+Alt+W로 닫기) · 종류 dx dy wheelDeltaY ctrl mode</div>
+          {wheelLog.length === 0 ? <div>마인드맵 위에서 휠/터치패드를 움직여 보세요</div> : null}
+          {wheelLog.map((line, i) => (
+            <div key={i}>{line}</div>
+          ))}
+        </div>
+      )}
       <div className="mindmap-toolbar">
         <select value={layout} onChange={(e) => changeLayout(e.target.value as Layout)} aria-label="레이아웃">
           {LAYOUTS.map(([value, label]) => (

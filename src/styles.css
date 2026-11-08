@@ -932,3 +932,21 @@ kbd {
 .mm-panel-body h2 {
   font-size: 1.2em;
 }
+
+/* Hidden wheel diagnostics in MindMap (Ctrl+Alt+W) */
+.mindmap-wheel-debug {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 20;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  color: var(--fg);
+  font-family: var(--font-mono, ui-monospace, Consolas, monospace);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre;
+  pointer-events: none;
+}
