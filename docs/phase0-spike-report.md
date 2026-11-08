@@ -9,7 +9,7 @@
 |---|---|---|
 | **simple-mind-map** 0.14.0-fix.3 (MIT) | ✅ 채택 | 커스텀 버튼 노드, 드래그 가로채기, 레이아웃 전환이 모두 동작. 어댑터에서 처리할 주의점 3가지 확인 (아래) |
 | **Milkdown Crepe** 7.23.0 (MIT) | ✅ 채택 (조건부) | 슬래시 메뉴·서식 툴바·단축 입력이 기본 제공. 단, **편집하지 않아도 원문 서식을 바꾸므로** PLAN 2.4의 "블록 단위 부분 편집"이 **필수**임이 확인됨 |
-| **Tauri 2** | ⏸ 보류 | 프로젝트 파일은 생성 완료. 이 PC에 Rust와 MSVC 빌드 도구가 없어 데스크톱 실행은 아직 검증하지 못함 |
+| **Tauri 2** | ✅ 확인 | `pnpm tauri dev`로 데스크톱 창(MarkDownMap, 1200×800) 실행 확인. 첫 Rust 빌드 약 4분 |
 
 PLAN의 기술 스택은 변경 없이 그대로 진행한다.
 
@@ -72,10 +72,10 @@ Phase 3에서 이 비교 로직을 단위 테스트로 고정한다.
 |---|---|
 | Node.js 24.14 / pnpm 10.34 | ✅ |
 | WebView2 | ✅ 설치되어 있음 |
-| Rust (rustup) | ❌ 없음 |
-| MSVC C++ Build Tools | ❌ 없음 |
+| Rust (rustup) | ✅ 1.99.1, stable-x86_64-pc-windows-msvc (2026-11-08 설치) |
+| MSVC C++ Build Tools | ✅ Visual Studio 2022 Build Tools, C++ 데스크톱 워크로드 (2026-11-08 설치) |
 
-`pnpm tauri dev`로 데스크톱 창을 띄우려면 Rust와 MSVC 빌드 도구가 필요하다 ([Tauri 설치 안내](https://tauri.app/start/prerequisites/)). 설치 전까지는 브라우저(`pnpm dev`)로 개발하고 검증한다. 파일 열기/저장(Phase 1)부터는 Tauri가 필요하다.
+`pnpm tauri dev`로 데스크톱 앱이 실행되는 것을 확인했다. 첫 빌드는 crate 349개를 컴파일하느라 약 4분 걸리고, 이후에는 바뀐 부분만 다시 빌드한다. 브라우저(`pnpm dev`)로도 계속 개발할 수 있지만, 파일 열기/저장(Phase 1)부터는 데스크톱 앱으로 검증한다.
 
 ## 4. 만든 것
 
