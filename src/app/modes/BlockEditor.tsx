@@ -1,0 +1,144 @@
+import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
+import { Crepe } from '@milkdown/crepe';
+import { editorViewCtx, remarkStringifyOptionsCtx } from '@milkdown/kit/core';
+import { Selection } from '@milkdown/kit/prose/state';
+import '@milkdown/crepe/theme/common/style.css';
+import { detectStyle } from '../../core/markdown/blocks';
+
+export interface BlockEditorHandle {
+  /** Ends editing now and reports the result (no-op if already reported). */
+  commit(): void;
+}
+
+interface BlockEditorProps {
+  /** Markdown source of the block being edited. */
+  source: string;
+  /** Called exactly once when editing ends: what the editor produced at the start and at the end. */
+  onCommit: (initial: string, final: string) => void;
+  /** The user asked to stop editing (Esc, Ctrl+Enter, click outside). */
+  onRequestClose: () => void;
+  handle: Ref<BlockEditorHandle>;
+}
+
+/**
+ * WYSIWYG editor (Milkdown Crepe) for one preview block (PRD P-2 ~ P-6):
+ * `/` slash menu, markdown shortcuts while typing, floating format toolbar.
+ */
+export function BlockEditor({ source, onCommit, onRequestClose, handle }: BlockEditorProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const crepeRef = useRef<Crepe | null>(null);
+  const initialRef = useRef<string | null>(null);
+  const doneRef = useRef(false);
+  const onCommitRef = useRef(onCommit);
+  const onCloseRef = useRef(onRequestClose);
+  useEffect(() => {
+    onCommitRef.current = onCommit;
+    onCloseRef.current = onRequestClose;
+  }, [onCommit, onRequestClose]);
+
+  const commit = () => {
+    if (doneRef.current || initialRef.current === null || !crepeRef.current) return;
+    doneRef.current = true;
+    onCommitRef.current(initialRef.current, crepeRef.current.getMarkdown());
+  };
+  const commitRef = useRef(commit);
+  useEffect(() => {
+    commitRef.current = commit;
+  });
+  useImperativeHandle(handle, () => ({ commit: () => commitRef.current() }), []);
+
+  useEffect(() => {
+    const crepe = new Crepe({
+      root: rootRef.current,
+      defaultValue: source,
+      features: {
+        // Image upload would put local blob: URLs into the file; math is not rendered by the preview.
+        [Crepe.Feature.ImageBlock]: false,
+        [Crepe.Feature.Latex]: false,
+      },
+      featureConfigs: CREPE_KOREAN,
+    });
+    // Keep the document's own bullet/emphasis characters when this block is re-serialized.
+    crepe.editor.config((ctx) =>
+      ctx.update(remarkStringifyOptionsCtx, (prev) => ({ ...prev, ...detectStyle(source) })),
+    );
+    crepeRef.current = crepe;
+    let alive = true;
+    void crepe.create().then(() => {
+      if (!alive) return;
+      initialRef.current = crepe.getMarkdown();
+      // Cursor at the end of the block, so typing works right away.
+      crepe.editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx);
+        view.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)));
+        view.focus();
+      });
+    });
+    return () => {
+      alive = false;
+      commitRef.current(); // switching mode/file while editing keeps the change
+      void crepe.destroy();
+      crepeRef.current = null;
+    };
+    // The block source is read once; the parent remounts this component for another block.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Esc / Ctrl+Enter finish editing; so does a click anywhere outside the editor and its menus.
+  useEffect(() => {
+    const root = rootRef.current!;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
+        e.preventDefault();
+        e.stopPropagation();
+        onCloseRef.current();
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Element | null;
+      if (!target || root.contains(target)) return;
+      // Crepe's slash menu, toolbar and tooltips may be placed outside the root.
+      if (target.closest('[class*="milkdown"]')) return;
+      onCloseRef.current();
+    };
+    root.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      root.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, []);
+
+  return <div className="block-editor" ref={rootRef} />;
+}
+
+const CREPE_KOREAN = {
+  [Crepe.Feature.Placeholder]: { text: "'/'를 입력하면 블록 종류를 바꿀 수 있습니다", mode: 'block' as const },
+  [Crepe.Feature.BlockEdit]: {
+    textGroup: {
+      label: '텍스트',
+      text: { label: '본문' },
+      h1: { label: '제목 1' },
+      h2: { label: '제목 2' },
+      h3: { label: '제목 3' },
+      h4: { label: '제목 4' },
+      h5: { label: '제목 5' },
+      h6: { label: '제목 6' },
+      quote: { label: '인용' },
+      divider: { label: '구분선' },
+    },
+    listGroup: {
+      label: '목록',
+      bulletList: { label: '글머리 목록' },
+      orderedList: { label: '번호 목록' },
+      taskList: { label: '체크리스트' },
+    },
+    advancedGroup: {
+      label: '고급',
+      image: null,
+      codeBlock: { label: '코드 블록' },
+      table: { label: '표' },
+      math: null,
+    },
+  },
+};

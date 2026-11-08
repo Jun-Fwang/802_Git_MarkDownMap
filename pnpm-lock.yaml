@@ -50,6 +50,9 @@ importers:
       '@tauri-apps/plugin-opener':
         specifier: ^2
         version: 2.7.2
+      hast-util-to-html:
+        specifier: ^9.0.6
+        version: 9.0.6
       mdast-util-to-string:
         specifier: ^4.0.0
         version: 4.0.0
@@ -84,6 +87,9 @@ importers:
       '@tauri-apps/cli':
         specifier: ^2
         version: 2.12.4
+      '@types/hast':
+        specifier: ^3.0.5
+        version: 3.0.5
       '@types/mdast':
         specifier: ^4.0.4
         version: 4.0.4

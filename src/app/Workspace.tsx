@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { baseName, fileSystem, isDesktop } from '../core/fs';
 import { Explorer } from './explorer/Explorer';
 import { Icon } from './Icon';
-import { EditorView } from './modes/EditorView';
+import { EditorView, type EditorHandle } from './modes/EditorView';
 import { MindMapView } from './modes/MindMapView';
-import { PreviewView } from './modes/PreviewView';
+import { PreviewView, type PreviewHandle } from './modes/PreviewView';
 import { MODES, type Mode } from './modes/modes';
+import type { TextEdit } from '../core/treeOps/treeOps';
 import { confirmDiscard, guardWindowClose, setWindowTitle } from './platform';
 
 /** The open document. `text` is the single source of truth that every mode shows. */
@@ -29,21 +30,53 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
   const dirty = doc?.status === 'ok' && doc.text !== doc.savedText;
   const fileName = doc ? baseName(doc.path) : null;
 
-  // Read by the window-close guard, which is registered once.
-  const dirtyRef = useRef(false);
-  const fileNameRef = useRef('');
+  // The editor holds the live text; the preview may hold an unfinished block edit.
+  const editorHandle = useRef<EditorHandle>(null);
+  const previewHandle = useRef<PreviewHandle>(null);
+  /** Source offset the user is looking at, carried across mode switches (PRD C-3). */
+  const anchorRef = useRef(0);
+  const docRef = useRef(doc);
   useEffect(() => {
-    dirtyRef.current = dirty;
-    fileNameRef.current = fileName ?? '';
-  }, [dirty, fileName]);
+    docRef.current = doc;
+  }, [doc]);
+
+  /** Finishes any in-progress edit and tells whether the file has unsaved changes. */
+  const flushAndCheckDirty = useCallback(() => {
+    previewHandle.current?.flush();
+    const current = docRef.current;
+    if (current?.status !== 'ok') return false;
+    return (editorHandle.current?.getText() ?? current.text) !== current.savedText;
+  }, []);
+
   useEffect(
     () =>
-      guardWindowClose(
-        () => dirtyRef.current,
-        () => fileNameRef.current,
-      ),
+      guardWindowClose(flushAndCheckDirty, () => {
+        const current = docRef.current;
+        return current ? baseName(current.path) : '';
+      }),
+    [flushAndCheckDirty],
+  );
+
+  // Keep the reading position when switching modes.
+  const prevMode = useRef(mode);
+  useLayoutEffect(() => {
+    const prev = prevMode.current;
+    prevMode.current = mode;
+    if (prev === mode) return;
+    if (prev === 'editor') anchorRef.current = editorHandle.current?.getAnchor() ?? anchorRef.current;
+    if (mode === 'editor') editorHandle.current?.reveal(anchorRef.current);
+  }, [mode]);
+  // Read by a newly shown view before this component's layout effect has run,
+  // so it asks the editor directly when the editor was the previous mode.
+  const getInitialAnchor = useCallback(
+    () =>
+      prevMode.current === 'editor' ? (editorHandle.current?.getAnchor() ?? anchorRef.current) : anchorRef.current,
     [],
   );
+  const onAnchorChange = useCallback((offset: number) => {
+    anchorRef.current = offset;
+  }, []);
+  const applyEdit = useCallback((edit: TextEdit) => editorHandle.current?.applyEdit(edit), []);
 
   useEffect(() => {
     setWindowTitle(fileName ? `${fileName}${dirty ? ' *' : ''} — MarkDownMap` : 'MarkDownMap');
@@ -56,7 +89,8 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
 
   const openFile = async (path: string) => {
     if (path === doc?.path) return;
-    if (dirty && !(await confirmDiscard(fileName!))) return;
+    if (flushAndCheckDirty() && !(await confirmDiscard(fileName!))) return;
+    anchorRef.current = 0;
     latestRequest.current = path;
     setDoc({ status: 'loading', path });
     try {
@@ -74,8 +108,11 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
   );
 
   const save = useCallback(async () => {
-    if (doc?.status !== 'ok' || doc.text === doc.savedText) return;
-    const { path, text } = doc;
+    previewHandle.current?.flush();
+    if (doc?.status !== 'ok') return;
+    const { path } = doc;
+    const text = editorHandle.current?.getText() ?? doc.text;
+    if (text === doc.savedText) return;
     try {
       await fileSystem.writeTextFile(path, text);
       setDoc((prev) => (prev?.status === 'ok' && prev.path === path ? { ...prev, savedText: text } : prev));
@@ -84,17 +121,29 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
     }
   }, [doc]);
 
-  // Ctrl+S saves from any mode.
+  // Ctrl+S saves from any mode. Outside the Editor, Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) use the
+  // editor's history too, so there is one undo history for every mode (PRD C-5).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 's' && !e.shiftKey) {
         e.preventDefault();
         void save();
+        return;
+      }
+      if (mode === 'editor' || isTextInput(e.target)) return;
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        editorHandle.current?.undo();
+      } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+        e.preventDefault();
+        editorHandle.current?.redo();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [save]);
+  }, [save, mode]);
 
   return (
     <div className="app">
@@ -152,8 +201,23 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
           {doc?.status === 'ok' ? (
             <>
               {/* Keyed by path: a new file gets a fresh editor (and undo history). */}
-              <EditorView key={doc.path} initialText={doc.text} onChange={onTextChange} hidden={mode !== 'editor'} />
-              {mode === 'preview' && <PreviewView text={doc.text} />}
+              <EditorView
+                key={doc.path}
+                initialText={doc.text}
+                onChange={onTextChange}
+                hidden={mode !== 'editor'}
+                handle={editorHandle}
+              />
+              {mode === 'preview' && (
+                <PreviewView
+                  key={doc.path}
+                  text={doc.text}
+                  onEdit={applyEdit}
+                  getInitialAnchor={getInitialAnchor}
+                  onAnchorChange={onAnchorChange}
+                  handle={previewHandle}
+                />
+              )}
               {mode === 'mindmap' && <MindMapView key={doc.path} text={doc.text} fileName={stripExt(fileName!)} />}
             </>
           ) : doc?.status === 'loading' ? (
@@ -195,6 +259,10 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
     </div>
   );
 }
+
+/** Typing targets that handle their own undo (inputs, the block editor). */
+const isTextInput = (target: EventTarget | null) =>
+  target instanceof Element && !!target.closest('input, textarea, select, [contenteditable="true"], .milkdown');
 
 const stripExt = (name: string) => name.replace(/\.(md|markdown)$/i, '');
 const countWords = (text: string) => (text.trim() ? text.trim().split(/\s+/).length : 0);

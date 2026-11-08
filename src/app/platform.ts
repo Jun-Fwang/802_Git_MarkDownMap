@@ -1,6 +1,13 @@
 import { ask } from '@tauri-apps/plugin-dialog';
+import { openUrl } from '@tauri-apps/plugin-opener';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isDesktop } from '../core/fs';
+
+/** Opens an http(s) link in the system browser instead of inside the app window. */
+export async function openExternal(url: string) {
+  if (isDesktop) await openUrl(url);
+  else window.open(url, '_blank', 'noopener,noreferrer');
+}
 
 /** Asks whether unsaved changes may be thrown away. */
 export async function confirmDiscard(fileName: string): Promise<boolean> {

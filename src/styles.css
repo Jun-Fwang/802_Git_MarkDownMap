@@ -190,7 +190,10 @@ kbd {
 .workspace {
   display: grid;
   grid-template-columns: 260px 1fr;
-  height: 100%;
+  /* Grid rows default to min-height: auto; without this a long document grows the window
+     instead of scrolling inside the editor/preview. */
+  min-height: 0;
+  overflow: hidden;
 }
 
 .workspace.explorer-hidden {
@@ -585,4 +588,101 @@ kbd {
 
 .mindmap-card .markdown-body h2 {
   font-size: 1.2em;
+}
+
+/* Preview: editable blocks */
+.preview-block {
+  margin: 0 -10px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.preview-block > :first-child {
+  margin-top: 0;
+}
+
+.preview-block > :last-child {
+  margin-bottom: 0;
+}
+
+/* Keep the normal spacing between blocks (margins do not collapse through the wrapper). */
+.preview-block + .preview-block {
+  margin-top: 1em;
+}
+
+.preview-block.editable:hover {
+  border-color: color-mix(in srgb, var(--fg) 10%, transparent);
+  cursor: text;
+}
+
+.preview-block.editing {
+  padding: 0;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.preview-empty {
+  color: var(--fg-muted);
+  cursor: text;
+}
+
+.preview-append {
+  display: block;
+  margin: 0 auto 60px;
+  padding: 4px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+}
+
+.preview-append:hover {
+  border-color: var(--accent);
+  color: var(--fg);
+}
+
+/* Milkdown Crepe, themed with the app palette instead of its own light/dark files */
+.block-editor .milkdown {
+  --crepe-color-background: var(--bg);
+  --crepe-color-on-background: var(--fg);
+  --crepe-color-surface: var(--bg-soft);
+  --crepe-color-surface-low: var(--bg-soft);
+  --crepe-color-on-surface: var(--fg);
+  --crepe-color-on-surface-variant: var(--fg-muted);
+  --crepe-color-outline: var(--border);
+  --crepe-color-primary: var(--accent);
+  --crepe-color-secondary: color-mix(in srgb, var(--accent) 20%, var(--bg));
+  --crepe-color-on-secondary: var(--fg);
+  --crepe-color-inverse: var(--fg);
+  --crepe-color-on-inverse: var(--bg);
+  --crepe-color-inline-code: var(--md-code);
+  --crepe-color-error: #cf222e;
+  --crepe-color-hover: color-mix(in srgb, var(--fg) 8%, transparent);
+  --crepe-color-selected: color-mix(in srgb, var(--accent) 25%, transparent);
+  --crepe-color-inline-area: var(--bg-soft);
+  --crepe-base-font-size: 15px;
+  --crepe-font-title: var(--font-ui);
+  --crepe-font-default: var(--font-ui);
+  --crepe-font-code: var(--font-mono);
+  --crepe-shadow-1: 0 1px 3px rgb(0 0 0 / 0.15);
+  --crepe-shadow-2: 0 4px 12px rgb(0 0 0 / 0.18);
+  background: transparent;
+}
+
+.block-editor .milkdown .ProseMirror {
+  padding: 8px 10px 8px 44px;
+}
+
+/* The editor stays laid out while another mode is shown (keeps scroll position, can be measured). */
+.document {
+  position: relative;
+}
+
+.editor-host.is-hidden {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
 }

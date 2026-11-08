@@ -1,28 +1,78 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { EditorState } from '@codemirror/state';
 import { EditorView as CMView, drawSelection, highlightActiveLine, keymap } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from '@codemirror/commands';
+import type { TextEdit } from '../../core/treeOps/treeOps';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data';
 import { search, searchKeymap } from '@codemirror/search';
 import { tags } from '@lezer/highlight';
 
+/**
+ * The document's single source of truth (PLAN §2.1). Every mode changes the
+ * text through this handle, so there is one undo history for all modes (PRD C-5).
+ */
+export interface EditorHandle {
+  getText(): string;
+  /** Applies a change as one undo step. */
+  applyEdit(edit: TextEdit): void;
+  undo(): void;
+  redo(): void;
+  /** Start of the topmost visible line — where the user is looking. */
+  getAnchor(): number;
+  /** Scrolls so `offset` is at the top and puts the cursor there. */
+  reveal(offset: number): void;
+}
+
 interface EditorViewProps {
   /** Initial text. Later changes to this prop are ignored — remount (key) to load another file. */
   initialText: string;
   onChange: (text: string) => void;
   hidden: boolean;
+  handle: Ref<EditorHandle>;
 }
 
 /**
  * Editor mode: plain markdown source with highlighting (PRD E-1 ~ E-5).
- * Stays mounted while other modes are shown, so undo history survives mode switches.
+ * Stays mounted while other modes are shown — invisible but still laid out — so
+ * undo history and scroll position survive mode switches and it can be measured.
  */
-export function EditorView({ initialText, onChange, hidden }: EditorViewProps) {
+export function EditorView({ initialText, onChange, hidden, handle }: EditorViewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<CMView | null>(null);
   const onChangeRef = useRef(onChange);
+
+  useImperativeHandle(
+    handle,
+    () => ({
+      getText: () => viewRef.current?.state.doc.toString() ?? initialText,
+      applyEdit: (edit) => {
+        const view = viewRef.current;
+        if (!view) return;
+        view.dispatch({ changes: { from: edit.from, to: edit.to, insert: edit.insert }, userEvent: 'input.mode' });
+      },
+      undo: () => {
+        if (viewRef.current) undo(viewRef.current);
+      },
+      redo: () => {
+        if (viewRef.current) redo(viewRef.current);
+      },
+      getAnchor: () => {
+        const view = viewRef.current;
+        if (!view) return 0;
+        const top = view.scrollDOM.getBoundingClientRect().top;
+        return view.lineBlockAtHeight(Math.max(0, top - view.documentTop + 1)).from;
+      },
+      reveal: (offset) => {
+        const view = viewRef.current;
+        if (!view) return;
+        const pos = Math.min(offset, view.state.doc.length);
+        view.dispatch({ selection: { anchor: pos }, effects: CMView.scrollIntoView(pos, { y: 'start', yMargin: 24 }) });
+      },
+    }),
+    [initialText],
+  );
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -65,7 +115,7 @@ export function EditorView({ initialText, onChange, hidden }: EditorViewProps) {
     if (!hidden) viewRef.current?.focus();
   }, [hidden]);
 
-  return <div className="editor-host" ref={hostRef} hidden={hidden} />;
+  return <div className={hidden ? 'editor-host is-hidden' : 'editor-host'} ref={hostRef} aria-hidden={hidden} />;
 }
 
 const markdownHighlight = HighlightStyle.define([

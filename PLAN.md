@@ -179,7 +179,7 @@ interface OutlineNode {
 - 노드 다시 찾기: 각 조작이 돌려주는 `focus` 오프셋 + `findNodeAtOffset`으로 편집 후 같은 노드를 선택. 펼침/접힘 상태를 제목 경로로 유지하는 것은 Step 5에서 UI와 함께
 - **완료 기준:** UI 없이 테스트만으로 모든 트리 조작이 검증됨
 
-### Step 4 — Preview 편집 (4~5일)
+### ✅ Step 4 — Preview 편집 (완료)
 - 블록별 `data-range`, 더블클릭 → 그 블록만 Milkdown 편집 → 그 범위만 반영, 변경 없으면 반영 안 함 (P-9)
 - `/` 슬래시 메뉴(한국어), 마크다운 단축 입력, 떠다니는 서식 툴바
 - 모드 전환 시 위치 유지 (C-3)
@@ -231,4 +231,5 @@ interface OutlineNode {
 3. ✅ Phase 0.5: 탐색기 사이드바
 4. ✅ Step 1 + Step 2: 문서 하나, 모드 셋 — 상단 `[Editor | Preview | MindMap]` 전환, Editor 편집·저장, Preview 렌더링, MindMap 읽기 전용 + 📄 카드
 5. ✅ Step 3: 핵심 엔진 treeOps — `src/core/treeOps`: 이름 바꾸기 / 자식·형제 추가 / 삭제 / 이동, 결과는 최소 TextEdit 1개(실행 취소 1번). 예제 테스트 30개 + 무작위 문서 속성 테스트 5종(평소 400회, 5,000회로 검증)
-6. ⏳ Step 4: Preview 편집
+6. ✅ Step 4: Preview 편집 — 블록 더블클릭 → 그 블록만 Milkdown 편집, 손대지 않으면 원문 그대로(P-9), 한국어 `/` 메뉴, 모든 모드에서 하나의 실행 취소(C-5), Editor ↔ Preview 위치 유지(C-3). MindMap 쪽 위치 유지는 Step 5에서
+7. ⏳ Step 5: MindMap 편집
