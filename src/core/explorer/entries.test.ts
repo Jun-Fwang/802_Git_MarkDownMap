@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { createMemoryFs, demoTree } from '../fs/memoryFs';
+import { baseName, joinPath } from '../fs/paths';
+import { isMarkdownFile, sortEntries } from './entries';
+
+describe('sortEntries', () => {
+  it('puts folders first, sorts names naturally, and hides .git', async () => {
+    const fs = createMemoryFs('demo', demoTree);
+    const names = sortEntries(await fs.readDir('/demo')).map((e) => e.name);
+    // Korean collation: digits, then Hangul, then Latin.
+    expect(names).toEqual(['기획', '2장.md', '10장.md', '아이디어.md', 'image.png', 'notes.txt', 'README.md']);
+  });
+});
+
+describe('isMarkdownFile', () => {
+  it('accepts .md and .markdown in any case', () => {
+    expect(isMarkdownFile('a.md')).toBe(true);
+    expect(isMarkdownFile('A.MD')).toBe(true);
+    expect(isMarkdownFile('b.markdown')).toBe(true);
+    expect(isMarkdownFile('c.txt')).toBe(false);
+    expect(isMarkdownFile('md')).toBe(false);
+  });
+});
+
+describe('paths', () => {
+  it('joins with the folder separator style', () => {
+    expect(joinPath('D:\\notes', 'a.md')).toBe('D:\\notes\\a.md');
+    expect(joinPath('D:\\', 'a.md')).toBe('D:\\a.md');
+    expect(joinPath('/demo', 'a.md')).toBe('/demo/a.md');
+  });
+  it('returns the last segment', () => {
+    expect(baseName('D:\\GITHUB_D\\notes\\')).toBe('notes');
+    expect(baseName('/demo/기획/PRD.md')).toBe('PRD.md');
+    expect(baseName('D:\\')).toBe('D:');
+  });
+});
+
+describe('memoryFs', () => {
+  it('reads nested folders and files', async () => {
+    const fs = createMemoryFs('demo', demoTree);
+    const sub = await fs.readDir('/demo/기획/회의록');
+    expect(sub.map((e) => e.path)).toContain('/demo/기획/회의록/2026-11-08.md');
+    expect(await fs.readTextFile('/demo/기획/회의록/2026-11-08.md')).toContain('Phase 0 완료');
+    await expect(fs.readTextFile('/demo/기획')).rejects.toThrow();
+  });
+});

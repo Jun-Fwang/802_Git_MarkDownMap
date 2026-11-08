@@ -1,0 +1,22 @@
+import { open } from '@tauri-apps/plugin-dialog';
+import { readDir, readTextFile } from '@tauri-apps/plugin-fs';
+import { joinPath } from './paths';
+import type { FileSystem } from './types';
+
+export const tauriFs: FileSystem = {
+  async pickFolder() {
+    // recursive: the dialog plugin adds the picked folder *and its subfolders*
+    // to the fs scope, so the app can read only what the user chose.
+    const picked = await open({ directory: true, recursive: true, multiple: false, title: '폴더 열기' });
+    return typeof picked === 'string' ? picked : null;
+  },
+
+  async readDir(path) {
+    const entries = await readDir(path);
+    return entries.map((e) => ({ name: e.name, path: joinPath(path, e.name), isDirectory: e.isDirectory }));
+  },
+
+  readTextFile(path) {
+    return readTextFile(path);
+  },
+};

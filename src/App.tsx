@@ -1,20 +1,30 @@
 import { useEffect, useState } from 'react';
+import { Icon } from './app/Icon';
+import { Workspace } from './app/Workspace';
 import { MindMapSpike } from './spikes/mindmap/MindMapSpike';
 import { MilkdownSpike } from './spikes/milkdown/MilkdownSpike';
 
-// Phase 0: a placeholder shell with routes to the library spikes.
-// The real Editor / Preview / MindMap modes replace this from Phase 1 on.
-const ROUTES = {
-  '#/': { label: '홈', view: Home },
+// The spike routes stay reachable until Phase 3/4 replace them with real modes.
+const SPIKES = {
   '#/spike/mindmap': { label: 'MindMap 스파이크', view: MindMapSpike },
   '#/spike/milkdown': { label: 'Milkdown 스파이크', view: MilkdownSpike },
 } as const;
-type Route = keyof typeof ROUTES;
+type Route = '#/' | keyof typeof SPIKES;
 
-const currentRoute = (): Route => (window.location.hash in ROUTES ? (window.location.hash as Route) : '#/');
+const currentRoute = (): Route => (window.location.hash in SPIKES ? (window.location.hash as Route) : '#/');
+
+const EXPLORER_KEY = 'markdownmap.explorerVisible';
+const readExplorerVisible = () => {
+  try {
+    return localStorage.getItem(EXPLORER_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+};
 
 export default function App() {
   const [route, setRoute] = useState<Route>(currentRoute);
+  const [explorerVisible, setExplorerVisible] = useState(readExplorerVisible);
 
   useEffect(() => {
     const onHash = () => setRoute(currentRoute());
@@ -22,41 +32,60 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  const View = ROUTES[route].view;
+  useEffect(() => {
+    try {
+      localStorage.setItem(EXPLORER_KEY, String(explorerVisible));
+    } catch {
+      // Storage unavailable: the toggle still works for this session.
+    }
+  }, [explorerVisible]);
+
+  // Ctrl+B toggles the explorer, as in VS Code.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setExplorerVisible((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const Spike = route === '#/' ? null : SPIKES[route].view;
   return (
     <div className="app">
       <header className="topbar">
+        {route === '#/' && (
+          <button
+            className={`icon-btn${explorerVisible ? ' active' : ''}`}
+            onClick={() => setExplorerVisible((v) => !v)}
+            title={`탐색기 ${explorerVisible ? '숨기기' : '표시'} (Ctrl+B)`}
+            aria-pressed={explorerVisible}
+          >
+            <Icon name="sidebar" />
+          </button>
+        )}
         <strong>MarkDownMap</strong>
         <nav>
-          {(Object.keys(ROUTES) as Route[]).map((r) => (
+          <a href="#/" className={route === '#/' ? 'active' : undefined}>
+            문서
+          </a>
+          {(Object.keys(SPIKES) as (keyof typeof SPIKES)[]).map((r) => (
             <a key={r} href={r} className={r === route ? 'active' : undefined}>
-              {ROUTES[r].label}
+              {SPIKES[r].label}
             </a>
           ))}
         </nav>
       </header>
       <main className="content">
-        <View key={route} />
+        {/* The workspace stays mounted so the open folder survives a visit to a spike page. */}
+        <div className="content-pane" hidden={Spike !== null}>
+          <Workspace explorerVisible={explorerVisible} />
+        </div>
+        {Spike && <Spike key={route} />}
       </main>
-      <footer className="statusbar">Phase 0 · 라이브러리 기술 검증</footer>
-    </div>
-  );
-}
-
-function Home() {
-  return (
-    <div className="home">
-      <h1>MarkDownMap</h1>
-      <p>Phase 0 스캐폴드입니다. 위 메뉴에서 라이브러리 스파이크를 열어보세요.</p>
-      <ul>
-        <li>
-          <a href="#/spike/mindmap">MindMap 스파이크</a> — 커스텀 📄 버튼 노드, 드래그 가로채기, 레이아웃 전환, 미리보기
-          카드
-        </li>
-        <li>
-          <a href="#/spike/milkdown">Milkdown 스파이크</a> — 슬래시 메뉴, 서식 툴바, 직렬화 시 원문 변경 정도
-        </li>
-      </ul>
+      <footer className="statusbar">Phase 0.5 · 탐색기</footer>
     </div>
   );
 }
