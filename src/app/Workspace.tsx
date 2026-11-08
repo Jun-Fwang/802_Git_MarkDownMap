@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { baseName, fileSystem, isDesktop } from '../core/fs';
+import { classifyDropped } from '../core/fs/drop';
 import { Explorer } from './explorer/Explorer';
 import { isTextInput } from './dom';
 import { Icon } from './Icon';
@@ -9,7 +10,7 @@ import type { EditFlushHandle } from './modes/BlockList';
 import { PreviewView } from './modes/PreviewView';
 import { MODES, type Mode } from './modes/modes';
 import type { TextEdit } from '../core/treeOps/treeOps';
-import { confirmDiscard, guardWindowClose, setWindowTitle } from './platform';
+import { confirmDiscard, guardWindowClose, listenFileDrop, setWindowTitle } from './platform';
 
 /** The open document. `text` is the single source of truth that every mode shows. */
 type Doc =
@@ -104,6 +105,50 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
     }
   };
 
+  // ----- drag & drop from Windows Explorer (like VS Code) -----
+  const [dropActive, setDropActive] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const openFileRef = useRef(openFile);
+  useEffect(() => {
+    openFileRef.current = openFile;
+  });
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(t);
+  }, [notice]);
+  useEffect(
+    () =>
+      listenFileDrop(async (event) => {
+        if (event.type !== 'drop') {
+          setDropActive(event.type === 'enter');
+          return;
+        }
+        setDropActive(false);
+        const { folder, file, skipped } = await classifyDropped(event.paths, fileSystem);
+        if (folder) setRootPath(folder);
+        if (file) await openFileRef.current(file);
+        if (!folder && !file) setNotice('폴더나 마크다운(.md) 파일만 열 수 있습니다');
+        else if (skipped.length) setNotice(`${skipped.length}개 항목은 열 수 없어 건너뛰었습니다`);
+      }),
+    [],
+  );
+  // In a plain browser a dropped file would replace the page; ignore it there.
+  useEffect(() => {
+    if (isDesktop) return;
+    const prevent = (e: DragEvent) => e.preventDefault();
+    const onDrop = (e: DragEvent) => {
+      e.preventDefault();
+      setNotice('끌어서 열기는 데스크톱 앱에서 사용할 수 있습니다');
+    };
+    window.addEventListener('dragover', prevent);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragover', prevent);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, []);
+
   const onTextChange = useCallback(
     (text: string) => setDoc((prev) => (prev?.status === 'ok' ? { ...prev, text, saveError: undefined } : prev)),
     [],
@@ -190,6 +235,14 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
       </header>
 
       <div className={`workspace${explorerVisible ? '' : ' explorer-hidden'}`}>
+        {dropActive && (
+          <div className="drop-overlay" aria-live="polite">
+            <div>
+              <strong>놓아서 열기</strong>
+              <span>폴더 → 탐색기에서 열기 · .md 파일 → 편집기에서 열기</span>
+            </div>
+          </div>
+        )}
         {/* Hidden, not unmounted: expanded folders survive Ctrl+B. */}
         <Explorer
           key={rootPath ?? ''}
@@ -240,6 +293,7 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
             <div className="document-empty">
               <h1>MarkDownMap</h1>
               <p>왼쪽 탐색기에서 폴더를 열고 .md 파일을 선택하세요.</p>
+              {isDesktop && <p className="hint">Windows 탐색기에서 폴더나 .md 파일을 이 창으로 끌어와도 됩니다.</p>}
               {!isDesktop && <p className="hint">브라우저에서 실행 중이라 실제 디스크 대신 데모 폴더를 보여줍니다.</p>}
               <p className="hint">
                 <kbd>Ctrl</kbd>+<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> 모드 전환 · <kbd>Ctrl</kbd>+<kbd>S</kbd> 저장 ·{' '}
@@ -266,6 +320,7 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
         ) : (
           <span>{doc ? fileName : '열린 문서 없음'}</span>
         )}
+        {notice && <span className="status-notice">{notice}</span>}
         <span className="status-mode">{MODES.find((m) => m.id === mode)!.label}</span>
       </footer>
     </div>

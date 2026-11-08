@@ -16,4 +16,6 @@ export interface FileSystem {
   readDir(path: string): Promise<FsEntry[]>;
   readTextFile(path: string): Promise<string>;
   writeTextFile(path: string, content: string): Promise<void>;
+  /** True for a folder, false for a file (throws if the path does not exist or is not allowed). */
+  isDirectory(path: string): Promise<boolean>;
 }

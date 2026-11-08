@@ -710,3 +710,41 @@ kbd {
 .mindmap-card-body .markdown-body {
   font-size: 13px;
 }
+
+/* Drag & drop from the OS file manager */
+.workspace {
+  position: relative;
+}
+
+.drop-overlay {
+  position: absolute;
+  inset: 8px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  pointer-events: none;
+}
+
+.drop-overlay > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 24px;
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.2);
+  text-align: center;
+}
+
+.drop-overlay span {
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+.status-notice {
+  color: var(--warn);
+}

@@ -1,7 +1,25 @@
 import { ask } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { isDesktop } from '../core/fs';
+
+export type FileDropEvent = { type: 'enter' } | { type: 'leave' } | { type: 'drop'; paths: string[] };
+
+/**
+ * Files/folders dragged in from Windows Explorer (desktop app only). Tauri adds
+ * dropped paths to the file-system scope itself, so they can be read right away.
+ * Returns a cleanup function.
+ */
+export function listenFileDrop(handler: (event: FileDropEvent) => void): () => void {
+  if (!isDesktop) return () => {};
+  const unlisten = getCurrentWebview().onDragDropEvent(({ payload }) => {
+    if (payload.type === 'enter') handler({ type: 'enter' });
+    else if (payload.type === 'leave') handler({ type: 'leave' });
+    else if (payload.type === 'drop') handler({ type: 'drop', paths: payload.paths });
+  });
+  return () => void unlisten.then((fn) => fn());
+}
 
 /** Opens an http(s) link in the system browser instead of inside the app window. */
 export async function openExternal(url: string) {
