@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- MarkDownMap app icon: a markdown page whose heading branches into a mind map.
+       Regenerate all icon sizes with: pnpm tauri icon src-tauri/icons/source/app-icon.svg -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b82f6"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </linearGradient>
+  </defs>
+  <rect x="48" y="48" width="928" height="928" rx="200" fill="url(#bg)"/>
+  <!-- page -->
+  <path d="M190 230h270l90 90v474a30 30 0 0 1-30 30H190a30 30 0 0 1-30-30V260a30 30 0 0 1 30-30z" fill="#ffffff"/>
+  <path d="M460 230v90h90z" fill="#c7d7fe"/>
+  <!-- "#" heading mark and text lines -->
+  <g stroke="#1d4ed8" stroke-width="22" stroke-linecap="round">
+    <path d="M222 360l-12 70M262 360l-12 70M200 382h76M196 408h76"/>
+  </g>
+  <g stroke="#93b4fb" stroke-width="22" stroke-linecap="round">
+    <path d="M300 395h190M210 500h290M210 570h250M210 640h290M210 710h200"/>
+  </g>
+  <!-- branches from the heading to mind-map nodes -->
+  <g fill="none" stroke="#ffffff" stroke-width="26" stroke-linecap="round">
+    <path d="M500 395C600 395 600 300 700 300"/>
+    <path d="M500 395C620 395 620 520 700 520"/>
+    <path d="M550 640C640 640 640 740 700 740"/>
+  </g>
+  <g fill="#ffffff">
+    <rect x="690" y="262" width="200" height="76" rx="38"/>
+    <rect x="690" y="482" width="200" height="76" rx="38"/>
+    <rect x="690" y="702" width="200" height="76" rx="38"/>
+  </g>
+  <g fill="#1d4ed8">
+    <rect x="726" y="290" width="128" height="20" rx="10"/>
+    <rect x="726" y="510" width="96" height="20" rx="10"/>
+    <rect x="726" y="730" width="116" height="20" rx="10"/>
+  </g>
+</svg>

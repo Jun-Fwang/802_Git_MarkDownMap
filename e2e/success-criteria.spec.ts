@@ -79,7 +79,7 @@ test("3. the '/' menu in Preview changes the block type", async ({ page }) => {
 test('4. the node preview button shows the subtree rendered as markdown', async ({ page }) => {
   await openDemoFile(page, ['기획', 'PRD.md'], 'mindmap');
   await waitForNode(page, '목표');
-  await node(page, '목표').locator('.mm-node-btn').click();
+  await node(page, '목표').getByRole('button', { name: '하위 내용 미리보기' }).click();
   const card = page.locator('.mindmap-card');
   await expect(card.locator('h2')).toHaveText('목표');
   await expect(card.locator('li')).toHaveText(['메모장처럼 가벼운 편집기', '세 가지 모드']);

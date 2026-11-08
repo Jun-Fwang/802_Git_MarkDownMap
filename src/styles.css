@@ -848,3 +848,47 @@ kbd {
 .sidebar-resizer.dragging {
   background: color-mix(in srgb, var(--accent) 45%, transparent);
 }
+
+/* Mind-map node shown as a preview panel (its whole section, children hidden) */
+.mm-panel {
+  display: flex;
+  flex-direction: column;
+  width: 380px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  text-align: left;
+}
+
+.mm-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+  user-select: none;
+  cursor: move;
+}
+
+.mm-panel-body {
+  max-height: 320px;
+  overflow: auto;
+  padding: 8px 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: normal;
+  cursor: text;
+}
+
+.mm-panel-body h1 {
+  font-size: 1.4em;
+}
+
+.mm-panel-body h2 {
+  font-size: 1.2em;
+}

@@ -3,7 +3,8 @@ import MindMap, { type MindMapNodeInstance } from 'simple-mind-map';
 import Drag from 'simple-mind-map/src/plugins/Drag.js';
 import './svgFastTranslate';
 import { dropTargetFromDrag, navigate, stableKeys, type Direction } from '../../core/outline/navigation';
-import { buildOutline, findNodeAtOffset, hasPreview, type OutlineNode } from '../../core/outline/outline';
+import { buildOutline, findNodeAtOffset, hasPreview, sliceRange, type OutlineNode } from '../../core/outline/outline';
+import { renderMarkdown } from '../../core/markdown/render';
 import {
   addChild,
   addSibling,
@@ -16,6 +17,7 @@ import {
 import { isTextInput } from '../dom';
 import { Icon } from '../Icon';
 import { BlockList, type EditFlushHandle } from './BlockList';
+import type { MindMapViewState } from './mindMapViewState';
 
 // (aliased: the hooks lint rule treats any use* call as a React hook)
 const registerPlugin = MindMap.usePlugin.bind(MindMap);
@@ -43,7 +45,7 @@ const readLayout = (): Layout => {
 const NEW_TOPIC = '새 주제';
 
 const SHORTCUTS =
-  '클릭: 선택 · 끌기: 옮기기 · Tab: 하위 주제 · Enter: 다음 주제 · F2/더블클릭: 이름 바꾸기 · Delete: 삭제 · 방향키: 이동 · Ctrl+Z: 실행 취소';
+  '클릭: 선택 · 끌기: 옮기기 · 우클릭 드래그: 화면 이동 · 휠: 확대/축소 · Tab: 하위 주제 · Enter: 다음 주제 · F2/더블클릭: 이름 바꾸기 · Delete: 삭제 · 방향키: 이동 · Ctrl+Z: 실행 취소';
 
 /** The parts of the library's Drag plugin instance that MindMapView adjusts. */
 interface DragInternals {
@@ -52,21 +54,44 @@ interface DragInternals {
 }
 
 interface MindMapData {
-  data: { text: string; uid: string; hasPreview: boolean; expand: boolean };
+  data: {
+    text: string;
+    uid: string;
+    hasPreview: boolean;
+    expand: boolean;
+    /** Rendered section when the node is shown as a preview panel. */
+    panelHtml?: string;
+  };
   children: MindMapData[];
 }
 
-function toMindMapData(node: OutlineNode, keys: Map<string, string>, collapsed: Set<string>): MindMapData {
+interface DataContext {
+  text: string;
+  keys: Map<string, string>;
+  /** Stable keys of collapsed nodes. */
+  collapsed: Set<string>;
+  /** Stable keys of nodes shown as preview panels. */
+  panels: Set<string>;
+}
+
+function toMindMapData(node: OutlineNode, ctx: DataContext): MindMapData {
+  const key = ctx.keys.get(node.id) ?? '';
+  // A node shown as a panel already displays its whole section, so its children are hidden.
+  const panel = ctx.panels.has(key) && hasPreview(node);
   return {
     data: {
       text: node.title || '(빈 항목)',
       uid: node.id,
       hasPreview: hasPreview(node),
-      expand: !collapsed.has(keys.get(node.id) ?? ''),
+      expand: !panel && !ctx.collapsed.has(key),
+      ...(panel ? { panelHtml: renderMarkdown(sliceRange(ctx.text, node.sectionRange)) } : {}),
     },
-    children: node.children.map((c) => toMindMapData(c, keys, collapsed)),
+    children: node.children.map((c) => toMindMapData(c, ctx)),
   };
 }
+
+/** Parent of an index-path id ("root/0/2" → "root/0"); null for the root. */
+const parentId = (id: string) => (id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : null);
 
 const indexById = (node: OutlineNode, map = new Map<string, OutlineNode>()) => {
   map.set(node.id, node);
@@ -102,6 +127,8 @@ interface MindMapViewProps {
   handle: Ref<EditFlushHandle>;
   /** Dark theme in effect (PRD C-6). */
   dark: boolean;
+  /** Collapsed nodes and preview panels, kept by the parent so they survive mode switches. */
+  viewState: MindMapViewState;
 }
 
 /**
@@ -119,6 +146,7 @@ export function MindMapView({
   onAnchorChange,
   handle,
   dark,
+  viewState,
 }: MindMapViewProps) {
   const outline = useMemo(() => buildOutline(text, fileName), [text, fileName]);
   const nodesById = useMemo(() => indexById(outline), [outline]);
@@ -138,7 +166,13 @@ export function MindMapView({
   const [rename, setRename] = useState<Rename | null>(null);
   const renameRef = useRef<RenameBoxHandle>(null);
   const cardHandles = useRef(new Map<string, EditFlushHandle>());
-  const collapsed = useRef(new Set<string>());
+  const collapsed = useRef(viewState.collapsed);
+  const panels = useRef(viewState.panels);
+  /** Mind-map data for the current document, collapsed nodes and preview panels. */
+  const currentData = useCallback(() => {
+    const { text, outline, keys } = latest.current;
+    return toMindMapData(outline, { text, keys, collapsed: collapsed.current, panels: panels.current });
+  }, []);
   const selected = useRef<string | null>(null);
   /** Node to select (and maybe rename) after the next redraw. */
   const pending = useRef<{ id: string; rename: boolean } | null>(null);
@@ -181,6 +215,23 @@ export function MindMapView({
       }),
     [anchorOf],
   );
+
+  /** Shows a node as an in-canvas preview of its whole section, or back as a plain node. */
+  const togglePanel = useCallback(
+    (id: string) => {
+      const key = latest.current.keys.get(id);
+      if (key === undefined) return;
+      if (panels.current.has(key)) panels.current.delete(key);
+      else panels.current.add(key);
+      pending.current = { id, rename: false };
+      mapRef.current?.setData(currentData());
+    },
+    [currentData],
+  );
+  const togglePanelRef = useRef(togglePanel);
+  useEffect(() => {
+    togglePanelRef.current = togglePanel;
+  });
 
   // ----- selection, editing ---------------------------------------------------------------
 
@@ -281,10 +332,14 @@ export function MindMapView({
         initialized = true;
         // Open at the part of the document the user was looking at (PRD C-3).
         const anchor = latest.current.getInitialAnchor();
-        const node = findNodeAtOffset(latest.current.outline, anchor);
-        if (anchor > 0 && node.kind !== 'root') {
-          selectNode(node.id, false);
-          map?.renderer.moveNodeToCenter(map.renderer.findNodeByUid(node.id)!, false);
+        // The node there may be hidden (inside a collapsed node or a preview panel):
+        // use its nearest ancestor that is on the canvas.
+        let id: string | null = findNodeAtOffset(latest.current.outline, anchor).id;
+        while (id && !map?.renderer.findNodeByUid(id)) id = parentId(id);
+        const shown = id ? map?.renderer.findNodeByUid(id) : null;
+        if (anchor > 0 && id && id !== 'root' && shown) {
+          selectNode(id, false);
+          map?.renderer.moveNodeToCenter(shown, false);
         }
         return;
       }
@@ -301,14 +356,19 @@ export function MindMapView({
     // Created on the next tick: destroying an instance during its first async
     // render throws inside the library (Phase 0 finding), e.g. under StrictMode.
     const timer = setTimeout(() => {
-      const { outline, keys } = latest.current;
       map = new MindMap({
         el: mapElRef.current!,
-        data: toMindMapData(outline, keys, collapsed.current),
+        data: currentData(),
         layout: initialLayout.current,
         themeConfig: mindMapTheme(latest.current.dark),
         isUseCustomNodeContent: true,
-        customCreateNodeContent: (node: MindMapNodeInstance) => createNodeContent(node, toggleCard),
+        customCreateNodeContent: (node: MindMapNodeInstance) =>
+          createNodeContent(node, toggleCard, (id) => togglePanelRef.current(id)),
+        // Right-button drag moves the canvas; the wheel zooms around the pointer.
+        useLeftKeySelectionRightKeyDrag: true,
+        mousewheelAction: 'zoom',
+        mouseScaleCenterUseMousePosition: true,
+        mousewheelZoomActionReverse: true, // wheel up = zoom in
         // The library must not change its own data: its shortcuts, text editor and
         // quick-add button are off, and drops are turned into treeOps moves.
         customCheckEnableShortcut: () => false,
@@ -343,6 +403,8 @@ export function MindMapView({
           if (key === undefined) return;
           if (n.getData('expand')) collapsed.current.delete(key);
           else collapsed.current.add(key);
+          // Expanding a preview panel shows its children again as nodes.
+          if (n.getData('expand') && panels.current.delete(key)) map?.setData(currentData());
         }, 0);
       });
       map.on('view_data_change', followView);
@@ -358,7 +420,7 @@ export function MindMapView({
       map?.destroy();
       mapRef.current = null;
     };
-  }, [anchorOf, toggleCard, selectNode, startRename, apply]);
+  }, [anchorOf, toggleCard, selectNode, startRename, apply, currentData]);
 
   // The document changed (an edit here, in a card, or undo): redraw from the new outline.
   const firstOutline = useRef(true);
@@ -367,8 +429,8 @@ export function MindMapView({
       firstOutline.current = false;
       return;
     }
-    mapRef.current?.setData(toMindMapData(outline, keys, collapsed.current));
-  }, [outline, keys]);
+    mapRef.current?.setData(currentData());
+  }, [outline, keys, currentData]);
 
   // Theme switched while the map is open.
   const firstDark = useRef(true);
@@ -405,13 +467,16 @@ export function MindMapView({
           // Right on a collapsed node expands it first (as in XMind).
           collapsed.current.delete(key);
           pending.current = { id: target, rename: false };
-          mapRef.current?.setData(toMindMapData(outline, keys, collapsed.current));
+          panels.current.delete(key);
+          mapRef.current?.setData(currentData());
         } else {
           selectNode(target, true);
         }
       } else if (e.key === 'Tab') {
         e.preventDefault();
-        collapsed.current.delete(keys.get(id) ?? ''); // show the new child
+        // Show the new child: expand the node and turn a preview panel back into a node.
+        collapsed.current.delete(keys.get(id) ?? '');
+        panels.current.delete(keys.get(id) ?? '');
         apply(addChild(text, outline, id, NEW_TOPIC), true);
       } else if (e.key === 'Enter') {
         e.preventDefault();
@@ -431,7 +496,7 @@ export function MindMapView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [apply, selectNode, startRename]);
+  }, [apply, selectNode, startRename, currentData]);
 
   const changeLayout = (value: Layout) => {
     setLayout(value);
@@ -444,7 +509,8 @@ export function MindMapView({
   };
 
   return (
-    <div className="mindmap" ref={canvasRef}>
+    // Right-button drag pans the canvas, so the browser's context menu stays closed.
+    <div className="mindmap" ref={canvasRef} onContextMenu={(e) => e.preventDefault()}>
       {/* The library owns this element (destroy() clears its innerHTML); React content lives beside it. */}
       <div className="mindmap-canvas" ref={mapElRef} />
       <div className="mindmap-toolbar">
@@ -579,8 +645,54 @@ function cacheNodeMeasurements(node: MindMapNodeInstance) {
   };
 }
 
-function createNodeContent(node: MindMapNodeInstance, onPreview: (id: string) => void): HTMLElement {
+function nodeButton(label: string, title: string, onClick: () => void): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.className = 'mm-node-btn';
+  btn.textContent = label;
+  btn.title = title;
+  btn.setAttribute('aria-label', title);
+  // Keep the library from treating the press as a node drag/select/rename.
+  btn.addEventListener('mousedown', (e) => e.stopPropagation());
+  btn.addEventListener('dblclick', (e) => e.stopPropagation());
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onClick();
+  });
+  return btn;
+}
+
+/** A node shown as a preview panel: its title, a button back to a plain node, and the rendered section. */
+function createPanelContent(node: MindMapNodeInstance, html: string, onTogglePanel: (id: string) => void) {
+  const uid = String(node.getData('uid'));
+  const panel = document.createElement('div');
+  panel.className = 'mm-panel';
+  const header = document.createElement('div');
+  header.className = 'mm-panel-header';
+  const title = document.createElement('span');
+  title.textContent = String(node.getData('text'));
+  header.appendChild(title);
+  header.appendChild(nodeButton('⤺', '노드로 되돌리기 (하위 노드 다시 보기)', () => onTogglePanel(uid)));
+  const body = document.createElement('div');
+  body.className = 'markdown-body mm-panel-body';
+  body.innerHTML = html; // rendered by remark-rehype without raw HTML (safe)
+  // Inside the panel: scroll and select text instead of dragging the node or zooming the map.
+  body.addEventListener('mousedown', (e) => e.stopPropagation());
+  body.addEventListener('dblclick', (e) => e.stopPropagation());
+  body.addEventListener('wheel', (e) => {
+    if (body.scrollHeight > body.clientHeight) e.stopPropagation();
+  });
+  panel.append(header, body);
+  return panel;
+}
+
+function createNodeContent(
+  node: MindMapNodeInstance,
+  onPreview: (id: string) => void,
+  onTogglePanel: (id: string) => void,
+): HTMLElement {
   cacheNodeMeasurements(node);
+  const panelHtml = node.getData('panelHtml');
+  if (typeof panelHtml === 'string') return createPanelContent(node, panelHtml, onTogglePanel);
   const isRoot = (node as unknown as { isRoot: boolean }).isRoot;
   const wrap = document.createElement('div');
   wrap.className = 'mm-node' + (isRoot ? ' root' : '');
@@ -589,18 +701,9 @@ function createNodeContent(node: MindMapNodeInstance, onPreview: (id: string) =>
   label.textContent = String(node.getData('text'));
   wrap.appendChild(label);
   if (node.getData('hasPreview')) {
-    const btn = document.createElement('button');
-    btn.className = 'mm-node-btn';
-    btn.textContent = '📄';
-    btn.title = '하위 내용 미리보기';
-    // Keep the library from treating the press as a node drag/select/rename.
-    btn.addEventListener('mousedown', (e) => e.stopPropagation());
-    btn.addEventListener('dblclick', (e) => e.stopPropagation());
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      onPreview(String(node.getData('uid')));
-    });
-    wrap.appendChild(btn);
+    const uid = String(node.getData('uid'));
+    wrap.appendChild(nodeButton('📄', '하위 내용 미리보기', () => onPreview(uid)));
+    wrap.appendChild(nodeButton('▣', '하위 내용을 포함한 프리뷰로 변경', () => onTogglePanel(uid)));
   }
   return wrap;
 }

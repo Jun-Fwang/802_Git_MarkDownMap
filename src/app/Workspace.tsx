@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { baseName, fileSystem, isDesktop } from '../core/fs';
 import { classifyDropped } from '../core/fs/drop';
 import { Explorer } from './explorer/Explorer';
@@ -9,6 +9,7 @@ import { THEME_LABEL, type ThemePref } from './theme';
 import { Icon } from './Icon';
 import { EditorView, type EditorHandle } from './modes/EditorView';
 import { MindMapView } from './modes/MindMapView';
+import { newMindMapViewState } from './modes/mindMapViewState';
 import type { EditFlushHandle } from './modes/BlockList';
 import { PreviewView } from './modes/PreviewView';
 import { MODES, type Mode } from './modes/modes';
@@ -78,6 +79,8 @@ export function Workspace({
   const nextDocId = useRef(1);
   const [explorerVersion, setExplorerVersion] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  // Mind-map collapsed nodes / preview panels for the open document (survive mode switches).
+  const mindMapViewState = useMemo(newMindMapViewState, [doc?.id]);
   const [sidebarWidth, setSidebarWidth] = useSidebarWidth();
 
   const dirty = doc?.status === 'ok' && doc.text !== doc.savedText;
@@ -452,6 +455,7 @@ export function Workspace({
                   onAnchorChange={onAnchorChange}
                   handle={modeHandle}
                   dark={dark}
+                  viewState={mindMapViewState}
                 />
               )}
             </>

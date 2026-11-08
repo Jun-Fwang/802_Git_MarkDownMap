@@ -14,22 +14,36 @@
       {
         "title": "MarkDownMap",
         "width": 1200,
-        "height": 800
+        "height": 800,
+        "minWidth": 720,
+        "minHeight": 480
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
+    "publisher": "Jun-Fwang",
+    "copyright": "© 2026 Jun-Fwang",
+    "category": "Productivity",
+    "shortDescription": "Markdown editor with Editor, Preview and MindMap modes",
+    "longDescription": "MarkDownMap shows one markdown file as source (Editor), rendered text (Preview) and an editable mind map (MindMap).",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Korean", "English"],
+        "displayLanguageSelector": false
+      }
+    }
   }
 }
