@@ -7,7 +7,9 @@
 
 ## 설치
 
-`MarkDownMap_<버전>_x64-setup.exe`를 실행하면 현재 사용자 계정에 설치됩니다(관리자 권한 필요 없음). 설치 파일은 코드 서명이 없어서 Windows가 "알 수 없는 게시자" 경고를 띄울 수 있습니다. "추가 정보 → 실행"을 누르면 설치됩니다.
+**가장 쉬운 방법:** 레포를 받은 폴더에서 **`MarkDownMap_Install.bat`**을 더블클릭하세요. [Releases](https://github.com/Jun-Fwang/102_Git_MarkDownMap/releases)에서 최신 설치 파일을 내려받아 SHA-256을 확인한 뒤 실행해 줍니다. 레포가 private이라 이 PC의 GitHub 로그인 정보(`gh` 또는 git 자격 증명)를 사용하고, 로그인 정보가 없으면 릴리스 페이지를 브라우저로 엽니다. 자세한 동작은 [scripts/install.ps1](scripts/install.ps1)에 있습니다.
+
+직접 받으려면 Releases의 Assets에서 `MarkDownMap_<버전>_x64-setup.exe`를 받아 실행합니다. 설치 파일을 실행하면 현재 사용자 계정에 설치됩니다(관리자 권한 필요 없음). 설치 파일은 코드 서명이 없어서 Windows가 "알 수 없는 게시자" 경고를 띄울 수 있습니다. "추가 정보 → 실행"을 누르면 설치됩니다.
 
 ## 사용법 요약
 
