@@ -28,8 +28,15 @@ declare module 'simple-mind-map' {
   export default class MindMap {
     constructor(opt: MindMapOptions);
     static usePlugin(plugin: unknown, opt?: unknown): typeof MindMap;
-    renderer: { findNodeByUid(uid: string): MindMapNodeInstance | null };
+    renderer: {
+      findNodeByUid(uid: string): MindMapNodeInstance | null;
+      clearActiveNodeList(): void;
+      addNodeToActiveList(node: MindMapNodeInstance): void;
+      emitNodeActiveEvent(node: MindMapNodeInstance | null): void;
+      moveNodeToCenter(node: MindMapNodeInstance, resetScale?: boolean): void;
+    };
     view: { fit(): void };
+    execCommand(name: string, ...args: unknown[]): void;
     setData(data: unknown): void;
     setLayout(layout: string): void;
     resize(): void;

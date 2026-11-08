@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { baseName, fileSystem, isDesktop } from '../core/fs';
 import { Explorer } from './explorer/Explorer';
+import { isTextInput } from './dom';
 import { Icon } from './Icon';
 import { EditorView, type EditorHandle } from './modes/EditorView';
 import { MindMapView } from './modes/MindMapView';
-import { PreviewView, type PreviewHandle } from './modes/PreviewView';
+import type { EditFlushHandle } from './modes/BlockList';
+import { PreviewView } from './modes/PreviewView';
 import { MODES, type Mode } from './modes/modes';
 import type { TextEdit } from '../core/treeOps/treeOps';
 import { confirmDiscard, guardWindowClose, setWindowTitle } from './platform';
@@ -32,7 +34,7 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
 
   // The editor holds the live text; the preview may hold an unfinished block edit.
   const editorHandle = useRef<EditorHandle>(null);
-  const previewHandle = useRef<PreviewHandle>(null);
+  const modeHandle = useRef<EditFlushHandle>(null);
   /** Source offset the user is looking at, carried across mode switches (PRD C-3). */
   const anchorRef = useRef(0);
   const docRef = useRef(doc);
@@ -42,7 +44,7 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
 
   /** Finishes any in-progress edit and tells whether the file has unsaved changes. */
   const flushAndCheckDirty = useCallback(() => {
-    previewHandle.current?.flush();
+    modeHandle.current?.flush();
     const current = docRef.current;
     if (current?.status !== 'ok') return false;
     return (editorHandle.current?.getText() ?? current.text) !== current.savedText;
@@ -108,7 +110,7 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
   );
 
   const save = useCallback(async () => {
-    previewHandle.current?.flush();
+    modeHandle.current?.flush();
     if (doc?.status !== 'ok') return;
     const { path } = doc;
     const text = editorHandle.current?.getText() ?? doc.text;
@@ -202,7 +204,7 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
             <>
               {/* Keyed by path: a new file gets a fresh editor (and undo history). */}
               <EditorView
-                key={doc.path}
+                key={`editor:${doc.path}`}
                 initialText={doc.text}
                 onChange={onTextChange}
                 hidden={mode !== 'editor'}
@@ -210,15 +212,25 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
               />
               {mode === 'preview' && (
                 <PreviewView
-                  key={doc.path}
+                  key={`preview:${doc.path}`}
                   text={doc.text}
                   onEdit={applyEdit}
                   getInitialAnchor={getInitialAnchor}
                   onAnchorChange={onAnchorChange}
-                  handle={previewHandle}
+                  handle={modeHandle}
                 />
               )}
-              {mode === 'mindmap' && <MindMapView key={doc.path} text={doc.text} fileName={stripExt(fileName!)} />}
+              {mode === 'mindmap' && (
+                <MindMapView
+                  key={`mindmap:${doc.path}`}
+                  text={doc.text}
+                  fileName={stripExt(fileName!)}
+                  onEdit={applyEdit}
+                  getInitialAnchor={getInitialAnchor}
+                  onAnchorChange={onAnchorChange}
+                  handle={modeHandle}
+                />
+              )}
             </>
           ) : doc?.status === 'loading' ? (
             <div className="document-note">불러오는 중…</div>
@@ -259,10 +271,6 @@ export function Workspace({ mode, onModeChange, explorerVisible, onToggleExplore
     </div>
   );
 }
-
-/** Typing targets that handle their own undo (inputs, the block editor). */
-const isTextInput = (target: EventTarget | null) =>
-  target instanceof Element && !!target.closest('input, textarea, select, [contenteditable="true"], .milkdown');
 
 const stripExt = (name: string) => name.replace(/\.(md|markdown)$/i, '');
 const countWords = (text: string) => (text.trim() ? text.trim().split(/\s+/).length : 0);

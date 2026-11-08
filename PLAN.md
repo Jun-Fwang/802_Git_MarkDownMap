@@ -185,7 +185,7 @@ interface OutlineNode {
 - 모드 전환 시 위치 유지 (C-3)
 - **완료 기준:** PRD P-1~P-6, P-9
 
-### Step 5 — MindMap 편집 (5~7일)
+### ✅ Step 5 — MindMap 편집 (완료)
 - 드래그 이동 → treeOps → 재렌더링 (M-4)
 - 키보드 편집(Tab, Enter, F2, Delete, 방향키) (M-5)
 - 미리보기 카드 안 편집 (Step 4 재사용, M-9), 카드가 화면 밖으로 나가지 않게 (D-8)
@@ -232,4 +232,5 @@ interface OutlineNode {
 4. ✅ Step 1 + Step 2: 문서 하나, 모드 셋 — 상단 `[Editor | Preview | MindMap]` 전환, Editor 편집·저장, Preview 렌더링, MindMap 읽기 전용 + 📄 카드
 5. ✅ Step 3: 핵심 엔진 treeOps — `src/core/treeOps`: 이름 바꾸기 / 자식·형제 추가 / 삭제 / 이동, 결과는 최소 TextEdit 1개(실행 취소 1번). 예제 테스트 30개 + 무작위 문서 속성 테스트 5종(평소 400회, 5,000회로 검증)
 6. ✅ Step 4: Preview 편집 — 블록 더블클릭 → 그 블록만 Milkdown 편집, 손대지 않으면 원문 그대로(P-9), 한국어 `/` 메뉴, 모든 모드에서 하나의 실행 취소(C-5), Editor ↔ Preview 위치 유지(C-3). MindMap 쪽 위치 유지는 Step 5에서
-7. ⏳ Step 5: MindMap 편집
+7. ✅ Step 5: MindMap 편집 — 드래그 이동, Tab/Enter/F2/Delete/방향키, 노드 위 이름 바꾸기 상자, 📄 카드 안 편집, 접힘 상태 유지, Editor/Preview ↔ MindMap 위치 유지. 모든 변경은 treeOps → 원문 수정 → 실행 취소 1번
+8. ⏳ Step 6: 다듬기 & 배포
