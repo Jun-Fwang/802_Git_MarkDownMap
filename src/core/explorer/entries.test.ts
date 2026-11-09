@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryFs, demoTree } from '../fs/memoryFs';
 import { baseName, joinPath } from '../fs/paths';
-import { isMarkdownFile, sortEntries } from './entries';
+import { isMarkdownFile, normalizeNewFileName, sortEntries } from './entries';
 
 describe('sortEntries', () => {
   it('puts folders first, sorts names naturally, and hides .git', async () => {
@@ -49,5 +49,30 @@ describe('memoryFs', () => {
     await fs.writeTextFile('/demo/기획/PRD.md', '# 바뀜\n');
     expect(await fs.readTextFile('/demo/기획/PRD.md')).toBe('# 바뀜\n');
     await expect(fs.writeTextFile('/demo/없음/a.md', 'x')).rejects.toThrow();
+  });
+});
+
+describe('normalizeNewFileName', () => {
+  it('trims and adds .md when the name has no markdown extension', () => {
+    expect(normalizeNewFileName('  회의록 ')).toEqual({ name: '회의록.md' });
+    expect(normalizeNewFileName('notes.markdown')).toEqual({ name: 'notes.markdown' });
+    expect(normalizeNewFileName('A.MD')).toEqual({ name: 'A.MD' });
+    expect(normalizeNewFileName('v1.2')).toEqual({ name: 'v1.2.md' });
+    expect(normalizeNewFileName('끝에 점...')).toEqual({ name: '끝에 점.md' });
+  });
+
+  it('rejects empty names and characters Windows does not allow', () => {
+    for (const bad of ['', '   ', '.', '..', 'a/b', 'a\\b', 'a:b', 'a*b', 'a?b', 'a"b', 'a<b', 'a>b', 'a|b', 'a\tb']) {
+      expect(normalizeNewFileName(bad)).toHaveProperty('error');
+    }
+  });
+});
+
+describe('memory fs exists', () => {
+  it('finds files and folders, not missing paths', async () => {
+    const fs = createMemoryFs('demo', demoTree);
+    expect(await fs.exists('/demo/README.md')).toBe(true);
+    expect(await fs.exists('/demo/기획')).toBe(true);
+    expect(await fs.exists('/demo/없음.md')).toBe(false);
   });
 });

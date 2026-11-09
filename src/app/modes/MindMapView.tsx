@@ -11,6 +11,7 @@ import {
   deleteNode,
   moveNode,
   renameNode,
+  setNodeStyle,
   type TextEdit,
   type TreeOpResult,
 } from '../../core/treeOps/treeOps';
@@ -18,6 +19,20 @@ import { isTextInput } from '../dom';
 import { Icon } from '../Icon';
 import { BlockList, type EditFlushHandle } from './BlockList';
 import type { MindMapViewState, PanelSize } from './mindMapViewState';
+import {
+  branchStyle,
+  MIND_MAP_THEMES,
+  mindMapAccent,
+  mindMapThemeConfig,
+  NODE_COLORS,
+  NODE_SHAPES,
+  nodeStyleData,
+  ON_COLOR_TEXT,
+  readMindMapTheme,
+  saveMindMapTheme,
+  type MindMapThemeName,
+} from './mindMapThemes';
+import type { NodeStyle } from '../../core/outline/nodeStyle';
 import { handleWheel, WheelClassifier } from './wheelGestures';
 
 // (aliased: the hooks lint rule treats any use* call as a React hook)
@@ -46,7 +61,7 @@ const readLayout = (): Layout => {
 const NEW_TOPIC = '새 주제';
 
 const SHORTCUTS =
-  '클릭: 선택 · 끌기: 옮기기 · 우클릭 드래그: 화면 이동 · 휠: 확대/축소 · Tab: 하위 주제 · Enter: 다음 주제 · F2/더블클릭: 이름 바꾸기 · Delete: 삭제 · 방향키: 이동 · Ctrl+Z: 실행 취소';
+  '클릭: 선택 · 끌기: 옮기기 · 우클릭 드래그: 화면 이동 · 휠: 확대/축소 · Tab/Shift+Enter: 하위 주제 · Enter: 다음 주제 · F2/더블클릭: 이름 바꾸기 · 노드 우클릭 또는 🎨: 색/스타일 · Delete: 삭제 · 방향키: 이동 · Ctrl+Z: 실행 취소';
 
 /** The parts of the library's Drag plugin instance that MindMapView adjusts. */
 interface DragInternals {
@@ -64,6 +79,11 @@ interface MindMapData {
     panelHtml?: string;
     /** Size the user dragged the panel to (default size when absent). */
     panelSize?: PanelSize;
+    /** Node style from the document (PRD D-9): bold label, dark text on a fill color. */
+    bold?: boolean;
+    colored?: boolean;
+    /** Theme / node style fields the library reads (fillColor, lineColor, shape…). */
+    [style: string]: unknown;
   };
   children: MindMapData[];
 }
@@ -77,9 +97,12 @@ interface DataContext {
   panels: Set<string>;
   /** Stable keys of resized panels → their size. */
   panelSizes: Map<string, PanelSize>;
+  theme: MindMapThemeName;
+  dark: boolean;
 }
 
-function toMindMapData(node: OutlineNode, ctx: DataContext): MindMapData {
+/** `branch`: index of the first-level branch the node is in (-1 for the root); `level`: 0 for the root. */
+function toMindMapData(node: OutlineNode, ctx: DataContext, branch = -1, level = 0): MindMapData {
   const key = ctx.keys.get(node.id) ?? '';
   // A node shown as a panel already displays its whole section, so its children are hidden.
   const panel = ctx.panels.has(key) && hasPreview(node);
@@ -92,8 +115,12 @@ function toMindMapData(node: OutlineNode, ctx: DataContext): MindMapData {
       expand: !panel && !ctx.collapsed.has(key),
       ...(panel ? { panelHtml: renderMarkdown(sliceRange(ctx.text, node.sectionRange)) } : {}),
       ...(panelSize ? { panelSize } : {}),
+      ...branchStyle(ctx.theme, ctx.dark, branch, level),
+      ...nodeStyleData(node.style),
+      ...(node.style?.bold ? { bold: true } : {}),
+      ...(node.style?.bg ? { colored: true } : {}),
     },
-    children: node.children.map((c) => toMindMapData(c, ctx)),
+    children: node.children.map((c, i) => toMindMapData(c, ctx, level === 0 ? i : branch, level + 1)),
   };
 }
 
@@ -160,6 +187,7 @@ export function MindMapView({
   const keys = useMemo(() => stableKeys(outline), [outline]);
 
   // Latest values for the library callbacks, which are registered once.
+  const themeRef = useRef<MindMapThemeName>(readMindMapTheme());
   const latest = useRef({ text, outline, nodesById, keys, fileName, onEdit, onAnchorChange, getInitialAnchor, dark });
   useEffect(() => {
     latest.current = { text, outline, nodesById, keys, fileName, onEdit, onAnchorChange, getInitialAnchor, dark };
@@ -169,6 +197,10 @@ export function MindMapView({
   const mapElRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MindMap | null>(null);
   const [layout, setLayout] = useState<Layout>(readLayout);
+  const [theme, setTheme] = useState<MindMapThemeName>(readMindMapTheme);
+  /** Selected node (for the 🎨 button); the keyboard uses the library's live selection. */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [palette, setPalette] = useState<{ id: string; left: number; top: number } | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [rename, setRename] = useState<Rename | null>(null);
   const [wheelLog, setWheelLog] = useState<string[] | null>(null);
@@ -180,13 +212,15 @@ export function MindMapView({
   const panelSizes = useRef(viewState.panelSizes);
   /** Mind-map data for the current document, collapsed nodes and preview panels. */
   const currentData = useCallback(() => {
-    const { text, outline, keys } = latest.current;
+    const { text, outline, keys, dark } = latest.current;
     return toMindMapData(outline, {
       text,
       keys,
       collapsed: collapsed.current,
       panels: panels.current,
       panelSizes: panelSizes.current,
+      theme: themeRef.current,
+      dark,
     });
   }, []);
   const selected = useRef<string | null>(null);
@@ -317,6 +351,18 @@ export function MindMapView({
     [rename, apply],
   );
 
+  /** Opens the style palette for a node at a canvas position, kept inside the canvas. */
+  const openPalette = useCallback((id: string, left: number, top: number) => {
+    const n = latest.current.nodesById.get(id);
+    const box = canvasRef.current?.getBoundingClientRect();
+    if (!n || !(n.labelRange || n.styleRange) || !box) return;
+    setPalette({
+      id,
+      left: Math.max(8, Math.min(left, box.width - PALETTE_SIZE.width - 8)),
+      top: Math.max(8, Math.min(top, box.height - PALETTE_SIZE.height - 8)),
+    });
+  }, []);
+
   // ----- the library instance ------------------------------------------------------------
 
   const initialLayout = useRef(layout);
@@ -391,7 +437,7 @@ export function MindMapView({
         el: mapElRef.current!,
         data: currentData(),
         layout: initialLayout.current,
-        themeConfig: mindMapTheme(latest.current.dark),
+        themeConfig: mindMapThemeConfig(themeRef.current, latest.current.dark),
         isUseCustomNodeContent: true,
         customCreateNodeContent: (node: MindMapNodeInstance) =>
           createNodeContent(node, {
@@ -445,10 +491,18 @@ export function MindMapView({
       map.on('node_active', (node) => {
         const id = node ? String((node as MindMapNodeInstance).getData('uid')) : null;
         selected.current = id;
+        setSelectedId(id);
         const n = id ? latest.current.nodesById.get(id) : undefined;
         if (n) latest.current.onAnchorChange(n.sectionRange[0]);
       });
       map.on('node_dblclick', (node) => startRename(String((node as MindMapNodeInstance).getData('uid'))));
+      // Right-click on a node: its style palette at the pointer (the library selects the node first).
+      map.on('node_contextmenu', (e, node) => {
+        const ev = e as MouseEvent;
+        const box = canvasRef.current?.getBoundingClientRect();
+        if (!box) return;
+        openPalette(String((node as MindMapNodeInstance).getData('uid')), ev.clientX - box.left, ev.clientY - box.top);
+      });
       map.on('expand_btn_click', (node) => {
         // Read the new state after the library has toggled it.
         setTimeout(() => {
@@ -474,7 +528,7 @@ export function MindMapView({
       map?.destroy();
       mapRef.current = null;
     };
-  }, [anchorOf, toggleCard, selectNode, startRename, apply, currentData]);
+  }, [anchorOf, toggleCard, selectNode, startRename, apply, currentData, openPalette]);
 
   // The document changed (an edit here, in a card, or undo): redraw from the new outline.
   const firstOutline = useRef(true);
@@ -486,23 +540,44 @@ export function MindMapView({
     mapRef.current?.setData(currentData());
   }, [outline, keys, currentData]);
 
-  // Theme switched while the map is open.
+  // App theme or mind-map theme switched while the map is open.
   const firstDark = useRef(true);
   useEffect(() => {
     if (firstDark.current) {
       firstDark.current = false;
       return;
     }
+    themeRef.current = theme;
     mapRef.current?.updateConfig({ hoverRectColor: mindMapAccent(dark) });
-    mapRef.current?.setThemeConfig(mindMapTheme(dark));
-  }, [dark]);
+    mapRef.current?.setThemeConfig(mindMapThemeConfig(theme, dark));
+    // Branch colors are node data: redraw with them.
+    mapRef.current?.setData(currentData());
+  }, [dark, theme, currentData]);
+
+  // ----- node style palette (PRD M-10) -------------------------------------------------------
+
+  /** Styles live on the node's own line, so the virtual root (file name) and empty items cannot have one. */
+  const canStyle = (id: string | null) => {
+    const n = id ? nodesById.get(id) : undefined;
+    return !!n && !!(n.labelRange || n.styleRange);
+  };
+  const applyStyle = useCallback(
+    (id: string, style: NodeStyle, withDescendants: boolean) => {
+      const { text, outline } = latest.current;
+      apply(setNodeStyle(text, outline, id, style, withDescendants));
+    },
+    [apply],
+  );
 
   // ----- keyboard (XMind-style, PRD M-5) ----------------------------------------------------
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTextInput(e.target)) return;
-      const id = selected.current;
+      // The library announces a click selection (node_active) on a timer, so a key pressed
+      // right after the click would still see the old selection: read the live list first.
+      const active = mapRef.current?.renderer.activeNodeList;
+      const id = active ? (active.length === 1 ? String(active[0].getData('uid')) : null) : selected.current;
       if (!id) return;
       const { text, outline, nodesById, keys } = latest.current;
       const node = nodesById.get(id);
@@ -526,7 +601,8 @@ export function MindMapView({
         } else {
           selectNode(target, true);
         }
-      } else if (e.key === 'Tab') {
+      } else if (e.key === 'Tab' || (e.key === 'Enter' && e.shiftKey)) {
+        // Tab or Shift+Enter: new child.
         e.preventDefault();
         // Show the new child: expand the node and turn a preview panel back into a node.
         collapsed.current.delete(keys.get(id) ?? '');
@@ -578,7 +654,7 @@ export function MindMapView({
 
   return (
     // Right-button drag pans the canvas, so the browser's context menu stays closed.
-    <div className="mindmap" ref={canvasRef} onContextMenu={(e) => e.preventDefault()}>
+    <div className="mindmap" data-mm-theme={theme} ref={canvasRef} onContextMenu={(e) => e.preventDefault()}>
       {/* The library owns this element (destroy() clears its innerHTML); React content lives beside it. */}
       <div className="mindmap-canvas" ref={mapElRef} />
       {wheelLog && (
@@ -598,6 +674,37 @@ export function MindMapView({
             </option>
           ))}
         </select>
+        <select
+          value={theme}
+          onChange={(e) => {
+            const value = e.target.value as MindMapThemeName;
+            setTheme(value);
+            saveMindMapTheme(value);
+          }}
+          aria-label="테마"
+          title="마인드맵 테마"
+        >
+          {MIND_MAP_THEMES.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <button
+          className="icon-btn"
+          disabled={!canStyle(selectedId)}
+          onClick={(e) => {
+            if (!selectedId) return;
+            if (palette) return setPalette(null);
+            const box = canvasRef.current!.getBoundingClientRect();
+            const r = e.currentTarget.getBoundingClientRect();
+            openPalette(selectedId, r.right - box.left - PALETTE_SIZE.width, r.bottom - box.top + 6);
+          }}
+          title="선택한 노드의 색/스타일 (노드 우클릭)"
+          aria-label="노드 색/스타일"
+        >
+          🎨
+        </button>
         <button className="icon-btn" onClick={() => mapRef.current?.view.fit()} title="전체 보기">
           <Icon name="fit" />
         </button>
@@ -605,6 +712,17 @@ export function MindMapView({
           ?
         </span>
       </div>
+      {palette && nodesById.get(palette.id) && (
+        <StylePalette
+          key={palette.id}
+          style={nodesById.get(palette.id)!.style ?? {}}
+          hasChildren={nodesById.get(palette.id)!.children.length > 0}
+          left={palette.left}
+          top={palette.top}
+          onApply={(style, withDescendants) => applyStyle(palette.id, style, withDescendants)}
+          onClose={() => setPalette(null)}
+        />
+      )}
       {rename && (
         <RenameBox
           key={rename.id}
@@ -842,8 +960,10 @@ function createNodeContent(node: MindMapNodeInstance, actions: NodeActions): HTM
   if (typeof panelHtml === 'string') return createPanelContent(node, panelHtml, actions);
   const isRoot = (node as unknown as { isRoot: boolean }).isRoot;
   const wrap = document.createElement('div');
-  wrap.className = 'mm-node' + (isRoot ? ' root' : '');
-  wrap.dataset.measureKey = `${isRoot ? 'r' : 'n'}|${node.getData('hasPreview') ? 1 : 0}|${String(node.getData('text'))}`;
+  const bold = !!node.getData('bold');
+  wrap.className = 'mm-node' + (isRoot ? ' root' : '') + (bold ? ' bold' : '');
+  if (node.getData('colored')) wrap.style.color = ON_COLOR_TEXT;
+  wrap.dataset.measureKey = `${isRoot ? 'r' : 'n'}|${bold ? 'b' : ''}|${node.getData('hasPreview') ? 1 : 0}|${String(node.getData('text'))}`;
   const label = document.createElement('span');
   label.textContent = String(node.getData('text'));
   wrap.appendChild(label);
@@ -855,28 +975,109 @@ function createNodeContent(node: MindMapNodeInstance, actions: NodeActions): HTM
   return wrap;
 }
 
-const mindMapAccent = (dark: boolean) => (dark ? '#6ea8ff' : '#2f6feb');
+// ----- style palette ---------------------------------------------------------------------------
 
-/** Library theme matching the app's light/dark palette (node text colors come from CSS). */
-function mindMapTheme(dark: boolean) {
-  const line = dark ? '#5b6370' : '#b8c0cc';
-  const accent = mindMapAccent(dark);
-  return {
-    backgroundColor: 'transparent',
-    lineColor: line,
-    lineWidth: 1.5,
-    lineStyle: 'curve',
-    paddingX: 12,
-    paddingY: 6,
-    root: { fillColor: accent, borderColor: accent, borderWidth: 0, borderRadius: 8 },
-    second: {
-      fillColor: dark ? '#26282c' : '#ffffff',
-      borderColor: line,
-      borderWidth: 1,
-      borderRadius: 6,
-      marginX: 80,
-      marginY: 30,
-    },
-    node: { fillColor: 'transparent', borderColor: 'transparent', marginX: 40, marginY: 4 },
-  };
+/** Must match .mm-palette in styles.css (height: the tallest it gets). */
+const PALETTE_SIZE = { width: 236, height: 210 };
+
+/**
+ * Color / bold / shape for one node (or its subtree). Every click applies at once
+ * as one edit to the markdown (one undo step).
+ */
+function StylePalette({
+  style,
+  hasChildren,
+  left,
+  top,
+  onApply,
+  onClose,
+}: {
+  style: NodeStyle;
+  hasChildren: boolean;
+  left: number;
+  top: number;
+  onApply: (style: NodeStyle, withDescendants: boolean) => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [withDescendants, setWithDescendants] = useState(false);
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) onClose();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('mousedown', onDown, true);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('mousedown', onDown, true);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [onClose]);
+  const set = (patch: Partial<NodeStyle>) => onApply({ ...style, ...patch }, withDescendants);
+  return (
+    <div
+      ref={ref}
+      className="mm-palette"
+      style={{ left, top }}
+      role="dialog"
+      aria-label="노드 색/스타일"
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <div className="mm-palette-label">색</div>
+      <div className="mm-palette-colors">
+        <button
+          className={`mm-swatch none${!style.bg ? ' on' : ''}`}
+          title="색 없음"
+          aria-label="색 없음"
+          onClick={() => set({ bg: undefined })}
+        />
+        {NODE_COLORS.map(([color, name]) => (
+          <button
+            key={color}
+            className={`mm-swatch${style.bg === color ? ' on' : ''}`}
+            style={{ background: color }}
+            title={name}
+            aria-label={name}
+            onClick={() => set({ bg: color })}
+          />
+        ))}
+      </div>
+      <div className="mm-palette-label">모양</div>
+      <div className="mm-palette-row">
+        {NODE_SHAPES.map(([shape, name]) => (
+          <button
+            key={shape}
+            className={`mm-chip shape-${shape}${style.shape === shape ? ' on' : ''}`}
+            onClick={() => set({ shape: style.shape === shape ? undefined : shape })}
+            aria-pressed={style.shape === shape}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      <div className="mm-palette-row">
+        <button
+          className={`mm-chip${style.bold ? ' on' : ''}`}
+          onClick={() => set({ bold: !style.bold })}
+          aria-pressed={!!style.bold}
+        >
+          <b>굵게</b>
+        </button>
+        <button className="mm-chip" onClick={() => onApply({}, withDescendants)}>
+          초기화
+        </button>
+      </div>
+      {hasChildren && (
+        <label className="mm-palette-check">
+          <input type="checkbox" checked={withDescendants} onChange={(e) => setWithDescendants(e.target.checked)} />
+          하위 노드에도 적용
+        </label>
+      )}
+    </div>
+  );
 }

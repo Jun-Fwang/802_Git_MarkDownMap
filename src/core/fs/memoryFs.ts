@@ -48,6 +48,9 @@ export function createMemoryFs(rootName: string, tree: MemoryTree): FileSystem {
       if (typeof node !== 'string') throw new Error(`파일이 아닙니다: ${path}`);
       return node;
     },
+    async exists(path) {
+      return lookup(path) !== undefined;
+    },
     async isDirectory(path) {
       const node = lookup(path);
       if (node === undefined) throw new Error(`없는 경로입니다: ${path}`);

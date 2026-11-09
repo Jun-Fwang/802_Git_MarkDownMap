@@ -13,6 +13,7 @@
  *   becomes nested list items, its body indented into the item.
  * - Next to a heading → a heading at that heading's level.
  */
+import { styleComment, type NodeStyle } from '../outline/nodeStyle';
 import { allNodes, type OutlineNode, type Range } from '../outline/outline';
 
 export interface TextEdit {
@@ -49,7 +50,47 @@ export function renameNode(text: string, root: OutlineNode, id: string, title: s
   const line = lineAt(text, ls);
   const syntax =
     node.kind === 'listItem' ? (LIST_LINE.exec(line)?.slice(1, 3).join('') ?? '') : (/^#{1,6}/.exec(line)?.[0] ?? '');
-  return finish(text, splice(text, ls + syntax.length, ls + line.length, ' ' + label), node.sectionRange[0]);
+  // Keep a style comment that is the whole label ("## <!-- mm:... -->").
+  const end = node.styleRange ? node.styleRange[0] : ls + line.length;
+  const insert = ' ' + label + (node.styleRange ? ' ' : '');
+  return finish(text, splice(text, ls + syntax.length, end, insert), node.sectionRange[0]);
+}
+
+/**
+ * Sets (or with an empty style, removes) the mind-map style comment of a node,
+ * optionally of its whole subtree too (PRD M-10, D-9). Only the comments change;
+ * nodes without a label (and the virtual root) are skipped.
+ * Returns null when nothing would change.
+ */
+export function setNodeStyle(
+  text: string,
+  root: OutlineNode,
+  id: string,
+  style: NodeStyle,
+  withDescendants = false,
+): TreeOpResult | null {
+  const node = findById(root, id);
+  if (!node) return null;
+  const comment = styleComment(style);
+  const targets = (withDescendants ? allNodes(node) : [node]).filter((n) => n.labelRange || n.styleRange);
+  const edits: TextEdit[] = [];
+  for (const n of targets) {
+    if (n.styleRange) {
+      // Replace the comment; removing it also drops the spaces before it.
+      let from = n.styleRange[0];
+      if (!comment) while (from > 0 && (text[from - 1] === ' ' || text[from - 1] === '\t')) from--;
+      if (text.slice(n.styleRange[0], n.styleRange[1]) !== comment) {
+        edits.push({ from, to: n.styleRange[1], insert: comment });
+      }
+    } else if (comment) {
+      const at = n.labelRange![1];
+      edits.push({ from: at, to: at, insert: ' ' + comment });
+    }
+  }
+  if (!edits.length) return null;
+  let next = text;
+  for (const e of edits.sort((a, b) => b.from - a.from)) next = applyEdit(next, e);
+  return finish(text, next, node.sectionRange[0]);
 }
 
 /** Adds a new last child (XMind Tab). */
@@ -197,7 +238,7 @@ function serialize(text: string, node: OutlineNode, placement: Placement): strin
 /** Node (and subtree) as a heading section at `level`. */
 function asHeading(text: string, node: OutlineNode, level: number): string {
   if (level > 6) return asListItem(text, node, 0, '-');
-  const out: string[] = ['#'.repeat(level) + ' ' + labelSource(text, node)];
+  const out: string[] = ['#'.repeat(level) + ' ' + labelWithStyle(text, node)];
   let prevWasList = false;
   for (const part of partsInOrder(node)) {
     let chunk: string;
@@ -222,7 +263,7 @@ function asHeading(text: string, node: OutlineNode, level: number): string {
 function asListItem(text: string, node: OutlineNode, indent: number, marker: string): string {
   const content = indent + marker.length + 1;
   const task = node.task === true ? '[x] ' : node.task === false ? '[ ] ' : '';
-  const out: string[] = [' '.repeat(indent) + marker + ' ' + task + labelSource(text, node)];
+  const out: string[] = [' '.repeat(indent) + marker + ' ' + task + labelWithStyle(text, node)];
   let prevWasBody = false;
   for (const part of partsInOrder(node)) {
     if ('range' in part) {
@@ -279,6 +320,14 @@ function labelSource(text: string, node: OutlineNode): string {
     .split('\n')
     .map((l) => l.trim())
     .join(' ');
+}
+
+/** The label plus its style comment, if any (kept when a node changes form). */
+function labelWithStyle(text: string, node: OutlineNode): string {
+  const label = labelSource(text, node);
+  if (!node.styleRange) return label;
+  const comment = text.slice(node.styleRange[0], node.styleRange[1]);
+  return label ? `${label} ${comment}` : comment;
 }
 
 /** A body block's source with its own indentation removed. */

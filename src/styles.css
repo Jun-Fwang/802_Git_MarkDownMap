@@ -315,6 +315,50 @@ kbd {
   color: #cf222e;
 }
 
+/* Right-click menu and the new-file name box (PRD C-10) */
+.menu.context-menu {
+  position: fixed;
+  top: auto;
+  min-width: 160px;
+}
+
+.explorer-new {
+  padding-right: 8px;
+}
+
+.explorer-new-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+}
+
+.explorer-new-input {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+  outline: none;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+.explorer-new-input.invalid {
+  border-color: #cf222e;
+}
+
+.explorer-new-error {
+  margin: 2px 0 4px 20px;
+  padding: 3px 6px;
+  border: 1px solid #cf222e;
+  border-radius: 3px;
+  background: color-mix(in srgb, #cf222e 12%, var(--bg));
+  font-size: 12px;
+}
+
 .explorer-empty {
   padding: 12px;
   color: var(--fg-muted);
@@ -550,6 +594,104 @@ kbd {
   color: #fff;
   font-size: 16px;
   font-weight: 600;
+}
+
+/* Node styles from the document (PRD M-10, D-9) and mind-map themes */
+.mm-node.bold {
+  font-weight: 700;
+}
+
+.mindmap[data-mm-theme='colorful'] .mm-node.root {
+  color: var(--bg);
+}
+
+.mindmap[data-mm-theme='minimal'] .mm-node.root {
+  color: var(--fg);
+}
+
+.mm-palette {
+  position: absolute;
+  z-index: 20;
+  width: 236px;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  font-size: 12px;
+}
+
+.mm-palette-label {
+  margin: 2px 0 4px;
+  color: var(--fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.mm-palette-colors {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.mm-swatch {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--fg) 25%, transparent);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.mm-swatch.none {
+  background: linear-gradient(135deg, transparent 45%, #cf222e 45%, #cf222e 55%, transparent 55%);
+}
+
+.mm-swatch.on {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.mm-palette-row {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.mm-chip {
+  flex: 1;
+  padding: 3px 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.mm-chip:hover {
+  background: var(--bg-soft);
+}
+
+.mm-chip.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.mm-chip.shape-rect {
+  border-radius: 0;
+}
+
+.mm-chip.shape-pill {
+  border-radius: 999px;
+}
+
+.mm-palette-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg);
+  cursor: pointer;
 }
 
 .mm-node-btn {

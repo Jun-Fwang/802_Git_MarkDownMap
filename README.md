@@ -3,7 +3,8 @@
 하나의 마크다운 파일을 **Editor / Preview / MindMap** 세 가지 모드로 보고 편집하는 Windows 데스크톱 프로그램.
 
 - 요구사항: [PRD.md](PRD.md) · 구현 계획: [PLAN.md](PLAN.md)
-- 기술 검증: [docs/phase0-spike-report.md](docs/phase0-spike-report.md) · 성능 측정: [docs/performance.md](docs/performance.md)
+- 기술 검증: [docs/phase0-spike-report.md](docs/phase0-spike-report.md) · 성능 측정: [docs/performance.md](docs/performance.md) · 검토: [노드 자유 배치](docs/review-node-free-drag.md)
+- 업데이트 요청 목록: [UPDATE_NEEDS.md](UPDATE_NEEDS.md)
 
 ## 실행 / 설치
 
@@ -26,9 +27,9 @@
 |---|---|
 | 모드 전환 | `Ctrl+1` Editor · `Ctrl+2` Preview · `Ctrl+3` MindMap |
 | 파일 | `Ctrl+N` 새 파일 · `Ctrl+O` 열기 · `Ctrl+S` 저장 · `Ctrl+Shift+S` 다른 이름으로 저장 · Windows 탐색기에서 폴더나 .md 파일을 창에 끌어다 놓기 |
-| 탐색기 | `Ctrl+B` 표시/숨기기 · 오른쪽 경계를 끌어 너비 조절 |
+| 탐색기 | `Ctrl+B` 표시/숨기기 · 오른쪽 경계를 끌어 너비 조절 · 우클릭 → 새 파일 |
 | Preview | 블록 더블클릭 → 바로 편집 · `/` 블록 종류 메뉴 · `Esc` 편집 끝내기 |
-| MindMap | 끌기: 노드 옮기기 · 우클릭 드래그 또는 터치패드 두 손가락 밀기: 화면 이동 · 휠 또는 터치패드 핀치: 확대/축소 · `Tab` 하위 · `Enter` 다음 · `F2` 이름 · `Delete` 삭제 · 📄 미리보기 카드 · ▣ 노드를 미리보기 패널로 |
+| MindMap | 끌기: 노드 옮기기 · 우클릭 드래그 또는 터치패드 두 손가락 밀기: 화면 이동 · 휠 또는 터치패드 핀치: 확대/축소 · `Tab`/`Shift+Enter` 하위 · `Enter` 다음 · `F2` 이름 · `Delete` 삭제 · 📄 미리보기 카드 · ▣ 노드를 미리보기 패널로 · 노드 우클릭 또는 🎨: 색·모양·굵게 (파일에 `<!-- mm:... -->` 주석으로 저장) · 툴바: 테마(기본/컬러풀/미니멀) |
 | 공통 | `Ctrl+Z` / `Ctrl+Y` 모든 모드에서 하나의 실행 취소 기록 |
 
 ## 개발 환경

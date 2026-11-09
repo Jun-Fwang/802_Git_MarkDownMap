@@ -30,6 +30,8 @@ declare module 'simple-mind-map' {
     static usePlugin(plugin: unknown, opt?: unknown): typeof MindMap;
     renderer: {
       findNodeByUid(uid: string): MindMapNodeInstance | null;
+      /** Selected nodes, updated at once (the node_active event follows on a timer). */
+      activeNodeList: MindMapNodeInstance[];
       clearActiveNodeList(): void;
       addNodeToActiveList(node: MindMapNodeInstance): void;
       emitNodeActiveEvent(node: MindMapNodeInstance | null): void;

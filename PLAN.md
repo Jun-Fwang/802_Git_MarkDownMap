@@ -1,7 +1,7 @@
 # 구현 계획 — MarkDownMap
 
 > [PRD.md](PRD.md)의 요구사항을 어떻게 구현할지 정리한 문서
-> 문서 버전: v0.3 (2026-11-08) — 로드맵 순서 변경: "문서 하나, 모드 셋" 먼저
+> 문서 버전: v0.4 (2026-11-09) — Step 7: UPDATE_NEEDS 반영 (탐색기 새 파일, `Shift+Enter`, 노드 스타일·테마, 자유 배치 검토)
 
 ---
 
@@ -87,6 +87,14 @@ interface OutlineNode {
 | 삭제 | `sectionRange` 통째로 삭제 |
 | **드래그 이동** | ① `sectionRange` 텍스트를 잘라냄 → ② 새 부모의 깊이에 맞게 **레벨 재계산**(제목 `#` 개수 조정, 목록 들여쓰기 조정, 하위 노드들도 같은 차이만큼 조정) → ③ 목표 위치에 삽입. 하나의 트랜잭션으로 적용해서 실행 취소 1번에 되돌아감 |
 | 제목 ↔ 목록 경계 이동 | PRD D-5 규칙: 새 부모가 제목이면 `부모 레벨 + 1` 제목(6단계 넘으면 목록), 새 부모가 목록이면 하위 노드 전체를 목록 항목으로 바꾸고 본문 들여쓰기를 맞춤 |
+| 노드 스타일 (`setNodeStyle`) | 노드 줄 끝의 `<!-- mm:{...} -->` 주석만 추가·교체·삭제 (PRD D-9). "하위 노드에도 적용"이면 하위 노드 주석까지 한 번에(실행 취소 1번). 이동·형식 변환 때 주석은 이름과 함께 따라감 |
+
+#### 노드 스타일 주석 (PRD M-10, D-9)
+
+- 형식: `<!-- mm:{"bg":"#rrggbb","bold":true,"shape":"rect|round|pill"} -->`, 제목/목록 첫 문단의 **마지막 인라인 요소**일 때만 스타일로 읽는다 (`core/outline/nodeStyle.ts`).
+- `OutlineNode`에 `style`, `styleRange`가 생기고 `labelRange`·`title`에서는 주석과 그 앞 공백을 뺀다. 그래서 이름 바꾸기는 주석을 건드리지 않는다.
+- MindMap은 스타일을 라이브러리 노드 데이터(`fillColor`, `shape`, `borderRadius`)로 바꾸고, 굵게·글자색은 노드 HTML에 적용한다 (`app/modes/mindMapThemes.ts`).
+- 테마(기본/컬러풀/미니멀)는 라이브러리 `themeConfig` + 컬러풀의 가지 색(노드 데이터 `lineColor`)이며 앱 설정(localStorage)에만 저장한다.
 
 ### 2.4 Preview 모드: "블록 단위 부분 편집"
 
@@ -138,7 +146,7 @@ interface OutlineNode {
     │   ├── fs/                  # FileSystem (Tauri / 메모리 데모)
     │   ├── explorer/            # 정렬·필터
     │   ├── markdown/            # 렌더링
-    │   ├── outline/             # 마크다운 → OutlineTree
+    │   ├── outline/             # 마크다운 → OutlineTree, 노드 스타일 주석(nodeStyle)
     │   └── treeOps/             # 트리 조작 → 원문 변경 (Step 3)
     └── types/
 ```
@@ -198,8 +206,16 @@ interface OutlineNode {
 - 앱 아이콘, Windows 설치 파일(.msi / .exe), GitHub Releases
 - **완료 기준:** v1.0 릴리스
 
+### ✅ Step 7 — UPDATE_NEEDS 반영 (2026-11-09)
+- 탐색기 우클릭 → 새 파일 (PRD C-10): `FileSystem.exists()` 추가 (데스크톱 권한 `fs:allow-exists`), 이름 검사 `normalizeNewFileName`
+- 마인드맵 `Shift+Enter` = 하위 노드 추가 (M-5). 클릭 직후 키가 무시되던 문제 수정: 라이브러리가 선택 이벤트를 타이머로 늦게 보내므로 키 처리에서 라이브러리의 현재 선택 목록(`activeNodeList`)을 바로 읽음
+- 노드 색/스타일 + 테마 3종 (M-10, D-9): 위 "노드 스타일 주석"
+- 노드 자유 배치 (M-15): [검토 문서](docs/review-node-free-drag.md)만 작성, 결정 대기
+- **완료 기준:** 단위 테스트 + E2E(`explorer-new-file`, `mindmap-keys`, `mindmap-style`)
+
 ### 이후 (v1.x)
-- 타임라인·피시본 레이아웃, 마인드맵 이미지 내보내기, 노드 테마
+- 타임라인·피시본 레이아웃, 마인드맵 이미지 내보내기
+- 노드 자유 배치(M-15) — 검토 문서의 결정 사항이 정해지면
 - 블록 드래그 이동(P-7), KaTeX/Mermaid(P-8)
 - 여러 파일 탭, 파일 변경 감지, `.xmind` 가져오기 → 이후 내보내기 (PRD D-7)
 
@@ -235,4 +251,5 @@ interface OutlineNode {
 7. ✅ Step 5: MindMap 편집 — 드래그 이동, Tab/Enter/F2/Delete/방향키, 노드 위 이름 바꾸기 상자, 📄 카드 안 편집, 접힘 상태 유지, Editor/Preview ↔ MindMap 위치 유지. 모든 변경은 treeOps → 원문 수정 → 실행 취소 1번
 8. ✅ Step 6: 다듬기 — 테마 전환, 새 파일/열기/다른 이름으로 저장, 탐색기 끌어다 놓기, 마지막 폴더·파일 다시 열기, 사이드바 너비 조절, 성능 개선(docs/performance.md), E2E 테스트, 앱 아이콘, Windows 설치 파일(NSIS, 3.4MB)
 9. ✅ 추가: MindMap 우클릭 드래그 이동, 휠 확대/축소, 터치패드 두 손가락 이동·핀치 확대/축소(숨김 진단 표시 Ctrl+Alt+W), 노드를 미리보기 패널로 바꾸기, 패널 크기 드래그 조절 (PRD M-13, M-14)
-10. ⏳ 남은 것: 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0), GitHub Releases에 설치 파일 올리기
+10. ✅ Step 7 (UPDATE_NEEDS): 탐색기 우클릭 새 파일(C-10), 마인드맵 `Shift+Enter`·클릭 직후 키 입력 수정(M-5), 노드 색/스타일 팔레트와 테마 3종(M-10, D-9), 노드 자유 배치 검토 문서(M-15)
+11. ⏳ 남은 것: 자유 배치(M-15) 결정, E2E `success-criteria`의 Preview 편집 테스트 3개 실패 원인 확인(편집 중 ProseMirror가 2개 생김 — Step 7 이전부터), 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0), GitHub Releases에 설치 파일 올리기

@@ -1,5 +1,5 @@
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { readDir, readTextFile, stat, writeTextFile } from '@tauri-apps/plugin-fs';
+import { exists, readDir, readTextFile, stat, writeTextFile } from '@tauri-apps/plugin-fs';
 import { joinPath } from './paths';
 import type { FileSystem } from './types';
 
@@ -39,6 +39,10 @@ export const tauriFs: FileSystem = {
 
   writeTextFile(path, content) {
     return writeTextFile(path, content);
+  },
+
+  exists(path) {
+    return exists(path);
   },
 
   async isDirectory(path) {
