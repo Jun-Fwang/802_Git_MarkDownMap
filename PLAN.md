@@ -252,4 +252,5 @@ interface OutlineNode {
 8. ✅ Step 6: 다듬기 — 테마 전환, 새 파일/열기/다른 이름으로 저장, 탐색기 끌어다 놓기, 마지막 폴더·파일 다시 열기, 사이드바 너비 조절, 성능 개선(docs/performance.md), E2E 테스트, 앱 아이콘, Windows 설치 파일(NSIS, 3.4MB)
 9. ✅ 추가: MindMap 우클릭 드래그 이동, 휠 확대/축소, 터치패드 두 손가락 이동·핀치 확대/축소(숨김 진단 표시 Ctrl+Alt+W), 노드를 미리보기 패널로 바꾸기, 패널 크기 드래그 조절 (PRD M-13, M-14)
 10. ✅ Step 7 (UPDATE_NEEDS): 탐색기 우클릭 새 파일(C-10), 마인드맵 `Shift+Enter`·클릭 직후 키 입력 수정(M-5), 노드 색/스타일 팔레트와 테마 3종(M-10, D-9), 노드 자유 배치 검토 문서(M-15)
-11. ⏳ 남은 것: 자유 배치(M-15) 결정, E2E `success-criteria`의 Preview 편집 테스트 3개 실패 원인 확인(편집 중 ProseMirror가 2개 생김 — Step 7 이전부터), 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0), GitHub Releases에 설치 파일 올리기
+11. ✅ E2E `success-criteria`의 Preview 편집 테스트 3개 실패 수정: 개발 모드의 React StrictMode가 컴포넌트를 두 번 마운트하고 Milkdown `destroy()`는 비동기라, 블록 하나에 편집기가 잠깐(약 25ms) 2개 있었음. 편집기를 다음 틱에 만들고 첫 마운트의 타이머는 취소(`BlockEditor.tsx`, MindMap과 같은 방식). 설치판에는 영향 없던 개발 모드 전용 문제
+12. ⏳ 남은 것: 자유 배치(M-15) 결정, 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0), GitHub Releases에 설치 파일 올리기
