@@ -315,6 +315,50 @@ kbd {
   color: #cf222e;
 }
 
+/* Right-click menu and the new-file name box (PRD C-10) */
+.menu.context-menu {
+  position: fixed;
+  top: auto;
+  min-width: 160px;
+}
+
+.explorer-new {
+  padding-right: 8px;
+}
+
+.explorer-new-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+}
+
+.explorer-new-input {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+  outline: none;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+.explorer-new-input.invalid {
+  border-color: #cf222e;
+}
+
+.explorer-new-error {
+  margin: 2px 0 4px 20px;
+  padding: 3px 6px;
+  border: 1px solid #cf222e;
+  border-radius: 3px;
+  background: color-mix(in srgb, #cf222e 12%, var(--bg));
+  font-size: 12px;
+}
+
 .explorer-empty {
   padding: 12px;
   color: var(--fg-muted);
