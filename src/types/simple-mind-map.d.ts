@@ -32,6 +32,8 @@ declare module 'simple-mind-map' {
       findNodeByUid(uid: string): MindMapNodeInstance | null;
       /** Selected nodes, updated at once (the node_active event follows on a timer). */
       activeNodeList: MindMapNodeInstance[];
+      /** A draw is in progress (new data in the middle of one leaves stale nodes behind). */
+      isRendering: boolean;
       clearActiveNodeList(): void;
       addNodeToActiveList(node: MindMapNodeInstance): void;
       emitNodeActiveEvent(node: MindMapNodeInstance | null): void;

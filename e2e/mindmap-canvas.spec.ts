@@ -293,3 +293,25 @@ test('closing the full-window panel with ✕ keeps a block edit in progress', as
   await page.keyboard.press('Control+1');
   expect(await sourceText(page)).toContain('- 메모장처럼 가벼운 편집기 닫기');
 });
+
+test("a panel's expand button shows its children again without drawing the map twice", async ({ page }) => {
+  // UPDATE_NEEDS round 2 follow-up: redrawing while the library was still drawing the
+  // expanded node left both trees on the canvas (every node twice).
+  await openDemoFile(page, ['기획', 'PRD.md'], 'mindmap');
+  await waitForNode(page, '메모장처럼 가벼운 편집기');
+  const nodes = page.locator('.mindmap-canvas g.smm-node-container > g.smm-node');
+  const all = await nodes.count();
+  await node(page, '목표').getByRole('button', { name: '하위 내용을 포함한 프리뷰로 변경' }).click();
+  await expect(page.locator('foreignObject .mm-panel')).toBeVisible();
+  await expect(nodes).toHaveCount(all - 2);
+
+  await page
+    .locator('g.smm-node', { has: page.locator('.mm-panel') })
+    .locator('g.smm-expand-btn')
+    .click();
+  await expect(page.locator('foreignObject .mm-panel')).toHaveCount(0);
+  await waitForNode(page, '메모장처럼 가벼운 편집기');
+  await page.waitForTimeout(500);
+  await expect(nodes).toHaveCount(all);
+  await expect(node(page, '목표')).toHaveCount(1);
+});
