@@ -424,7 +424,14 @@ export function MindMapView({
           return pos ? [{ id: c.id, ...pos }] : [];
         }),
       );
+    // Redraw asked for while the library was still drawing (see expand_btn_click).
+    let redrawAfterRender = false;
     const onRenderEnd = () => {
+      if (redrawAfterRender) {
+        redrawAfterRender = false;
+        map?.setData(currentData());
+        return;
+      }
       followView();
       if (!initialized) {
         initialized = true;
@@ -543,8 +550,13 @@ export function MindMapView({
           if (key === undefined) return;
           if (n.getData('expand')) collapsed.current.delete(key);
           else collapsed.current.add(key);
-          // Expanding a preview panel shows its children again as nodes.
-          if (n.getData('expand') && panels.current.delete(key)) map?.setData(currentData());
+          // Expanding a preview panel shows its children again as nodes. The library is
+          // still drawing the expanded node at this point; new data in the middle of that
+          // left both trees on the canvas (every node twice), so redraw once it is done.
+          if (n.getData('expand') && panels.current.delete(key)) {
+            if (map?.renderer.isRendering) redrawAfterRender = true;
+            else map?.setData(currentData());
+          }
         }, 0);
       });
       map.on('view_data_change', followView);
