@@ -46,7 +46,7 @@ const readLayout = (): Layout => {
 const NEW_TOPIC = '새 주제';
 
 const SHORTCUTS =
-  '클릭: 선택 · 끌기: 옮기기 · 우클릭 드래그: 화면 이동 · 휠: 확대/축소 · Tab: 하위 주제 · Enter: 다음 주제 · F2/더블클릭: 이름 바꾸기 · Delete: 삭제 · 방향키: 이동 · Ctrl+Z: 실행 취소';
+  '클릭: 선택 · 끌기: 옮기기 · 우클릭 드래그: 화면 이동 · 휠: 확대/축소 · Tab/Shift+Enter: 하위 주제 · Enter: 다음 주제 · F2/더블클릭: 이름 바꾸기 · Delete: 삭제 · 방향키: 이동 · Ctrl+Z: 실행 취소';
 
 /** The parts of the library's Drag plugin instance that MindMapView adjusts. */
 interface DragInternals {
@@ -502,7 +502,10 @@ export function MindMapView({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTextInput(e.target)) return;
-      const id = selected.current;
+      // The library announces a click selection (node_active) on a timer, so a key pressed
+      // right after the click would still see the old selection: read the live list first.
+      const active = mapRef.current?.renderer.activeNodeList;
+      const id = active ? (active.length === 1 ? String(active[0].getData('uid')) : null) : selected.current;
       if (!id) return;
       const { text, outline, nodesById, keys } = latest.current;
       const node = nodesById.get(id);
@@ -526,7 +529,8 @@ export function MindMapView({
         } else {
           selectNode(target, true);
         }
-      } else if (e.key === 'Tab') {
+      } else if (e.key === 'Tab' || (e.key === 'Enter' && e.shiftKey)) {
+        // Tab or Shift+Enter: new child.
         e.preventDefault();
         // Show the new child: expand the node and turn a preview panel back into a node.
         collapsed.current.delete(keys.get(id) ?? '');
