@@ -1,6 +1,7 @@
-import type { Heading, List, ListItem, Node, RootContent } from 'mdast';
+import type { Heading, List, ListItem, Node, PhrasingContent, RootContent } from 'mdast';
 import { toString } from 'mdast-util-to-string';
 import { parseMarkdown } from '../markdown/parse';
+import { parseStyleComment, type NodeStyle } from './nodeStyle';
 
 /** [start, end) character offsets into the markdown source. */
 export type Range = [number, number];
@@ -17,6 +18,10 @@ export interface OutlineNode {
   titleRange: Range | null;
   /** Just the label text inside the title (no `#`, `-` or `[ ]` syntax). null when the label is empty or virtual. */
   labelRange: Range | null;
+  /** Mind-map style from an `<!-- mm:... -->` comment at the end of the label (PRD D-9), else null. */
+  style: NodeStyle | null;
+  /** Source of that comment. */
+  styleRange: Range | null;
   /** Task list state of a list item (`- [x]` / `- [ ]`), otherwise null. */
   task: boolean | null;
   /** This node, its body and all descendants. */
@@ -61,7 +66,7 @@ function buildOutlineUncached(markdown: string, fallbackTitle: string): OutlineN
     depth: rootHeading ? 1 : 0,
     title: rootHeading ? headingTitle(rootHeading) : fallbackTitle,
     titleRange: rootHeading ? rangeOf(rootHeading) : null,
-    labelRange: rootHeading ? labelOf(rootHeading) : null,
+    ...(rootHeading ? labelParts(markdown, rootHeading.children) : NO_LABEL),
     task: null,
     sectionRange: [0, markdown.length],
     bodyRanges: [],
@@ -88,7 +93,7 @@ function buildOutlineUncached(markdown: string, fallbackTitle: string): OutlineN
         depth: block.depth,
         title: headingTitle(block),
         titleRange: rangeOf(block),
-        labelRange: labelOf(block),
+        ...labelParts(markdown, block.children),
         task: null,
         sectionRange: [start, markdown.length],
         bodyRanges: [],
@@ -97,7 +102,7 @@ function buildOutlineUncached(markdown: string, fallbackTitle: string): OutlineN
       stack[stack.length - 1].children.push(node);
       stack.push(node);
     } else if (block.type === 'list') {
-      parent.children.push(...listNodes(block, parent.depth));
+      parent.children.push(...listNodes(markdown, block, parent.depth));
     } else {
       parent.bodyRanges.push(rangeOf(block));
     }
@@ -108,27 +113,28 @@ function buildOutlineUncached(markdown: string, fallbackTitle: string): OutlineN
   return root;
 }
 
-function listNodes(list: List, parentDepth: number): OutlineNode[] {
-  return list.children.map((item) => listItemNode(item, parentDepth + 1));
+function listNodes(markdown: string, list: List, parentDepth: number): OutlineNode[] {
+  return list.children.map((item) => listItemNode(markdown, item, parentDepth + 1));
 }
 
-function listItemNode(item: ListItem, depth: number): OutlineNode {
+function listItemNode(markdown: string, item: ListItem, depth: number): OutlineNode {
   const [first, ...rest] = item.children;
   const hasTitle = first?.type === 'paragraph';
+  const label = hasTitle ? labelParts(markdown, first.children) : NO_LABEL;
   const node: OutlineNode = {
     id: '',
     kind: 'listItem',
     depth,
-    title: checkbox(item) + (hasTitle ? oneLine(toString(first)) : ''),
+    title: checkbox(item) + (hasTitle ? inlineTitle(first.children) : ''),
     titleRange: hasTitle ? rangeOf(first) : null,
-    labelRange: hasTitle ? rangeOf(first) : null,
+    ...label,
     task: item.checked ?? null,
     sectionRange: rangeOf(item),
     bodyRanges: [],
     children: [],
   };
   for (const child of hasTitle ? rest : item.children) {
-    if (child.type === 'list') node.children.push(...listNodes(child, depth));
+    if (child.type === 'list') node.children.push(...listNodes(markdown, child, depth));
     else node.bodyRanges.push(rangeOf(child));
   }
   return node;
@@ -141,15 +147,41 @@ function assignIds(node: OutlineNode) {
   });
 }
 
-/** Inline content of a heading, excluding the #/closing #s or setext underline. */
-function labelOf(heading: Heading): Range | null {
-  const kids = heading.children;
-  if (kids.length === 0) return null;
-  return [rangeOf(kids[0])[0], rangeOf(kids[kids.length - 1])[1]];
+const NO_LABEL = { labelRange: null, style: null, styleRange: null };
+
+/** A trailing `<!-- mm:... -->` comment of a label, or null. */
+function styleCommentOf(kids: PhrasingContent[]) {
+  const last = kids[kids.length - 1];
+  if (last?.type !== 'html') return null;
+  const style = parseStyleComment(last.value);
+  return style ? { style, range: rangeOf(last) } : null;
+}
+
+/**
+ * Label range (inline content without the heading/list syntax and without a
+ * trailing style comment) and the style comment, if any.
+ */
+function labelParts(markdown: string, kids: PhrasingContent[]) {
+  const comment = styleCommentOf(kids);
+  const content = comment ? kids.slice(0, -1) : kids;
+  let labelRange: Range | null = null;
+  if (content.length) {
+    const start = rangeOf(content[0])[0];
+    let end = rangeOf(content[content.length - 1])[1];
+    while (end > start && /\s/.test(markdown[end - 1])) end--;
+    if (end > start) labelRange = [start, end];
+  }
+  return { labelRange, style: comment?.style ?? null, styleRange: comment?.range ?? null };
+}
+
+/** One-line label text without markdown syntax or a style comment. */
+function inlineTitle(kids: PhrasingContent[]): string {
+  const content = styleCommentOf(kids) ? kids.slice(0, -1) : kids;
+  return oneLine(content.map((k) => toString(k)).join(''));
 }
 
 function headingTitle(heading: Heading): string {
-  return oneLine(toString(heading));
+  return inlineTitle(heading.children);
 }
 
 function checkbox(item: ListItem): string {
