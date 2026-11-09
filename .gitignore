@@ -29,3 +29,6 @@ playwright-report/
 
 # MarkDownMap_Run.bat downloads the portable app here
 /portable/
+
+# TypeScript incremental build info
+*.tsbuildinfo
