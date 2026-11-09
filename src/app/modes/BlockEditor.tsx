@@ -48,34 +48,43 @@ export function BlockEditor({ source, onCommit, onRequestClose, handle }: BlockE
   useImperativeHandle(handle, () => ({ commit: () => commitRef.current() }), []);
 
   useEffect(() => {
-    const crepe = new Crepe({
-      root: rootRef.current,
-      defaultValue: source,
-      features: {
-        // Image upload would put local blob: URLs into the file; math is not rendered by the preview.
-        [Crepe.Feature.ImageBlock]: false,
-        [Crepe.Feature.Latex]: false,
-      },
-      featureConfigs: CREPE_KOREAN,
-    });
-    // Keep the document's own bullet/emphasis characters when this block is re-serialized.
-    crepe.editor.config((ctx) =>
-      ctx.update(remarkStringifyOptionsCtx, (prev) => ({ ...prev, ...detectStyle(source) })),
-    );
-    crepeRef.current = crepe;
+    let crepe: Crepe | null = null;
     let alive = true;
-    void crepe.create().then(() => {
-      if (!alive) return;
-      initialRef.current = crepe.getMarkdown();
-      // Cursor at the end of the block, so typing works right away.
-      crepe.editor.action((ctx) => {
-        const view = ctx.get(editorViewCtx);
-        view.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)));
-        view.focus();
+    // Created on the next tick: React StrictMode (dev) mounts, unmounts and mounts again
+    // right away, and Crepe's destroy() is async, so creating at once left two editors in
+    // the block for a moment. A cancelled timer means the first mount never builds one.
+    const timer = setTimeout(() => {
+      crepe = new Crepe({
+        root: rootRef.current,
+        defaultValue: source,
+        features: {
+          // Image upload would put local blob: URLs into the file; math is not rendered by the preview.
+          [Crepe.Feature.ImageBlock]: false,
+          [Crepe.Feature.Latex]: false,
+        },
+        featureConfigs: CREPE_KOREAN,
       });
-    });
+      // Keep the document's own bullet/emphasis characters when this block is re-serialized.
+      crepe.editor.config((ctx) =>
+        ctx.update(remarkStringifyOptionsCtx, (prev) => ({ ...prev, ...detectStyle(source) })),
+      );
+      crepeRef.current = crepe;
+      const created = crepe;
+      void created.create().then(() => {
+        if (!alive) return;
+        initialRef.current = created.getMarkdown();
+        // Cursor at the end of the block, so typing works right away.
+        created.editor.action((ctx) => {
+          const view = ctx.get(editorViewCtx);
+          view.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)));
+          view.focus();
+        });
+      });
+    }, 0);
     return () => {
       alive = false;
+      clearTimeout(timer);
+      if (!crepe) return; // never built: nothing to keep or destroy
       commitRef.current(); // switching mode/file while editing keeps the change
       void crepe.destroy();
       crepeRef.current = null;
