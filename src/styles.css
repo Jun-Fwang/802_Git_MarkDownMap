@@ -1092,3 +1092,84 @@ kbd {
   white-space: pre;
   pointer-events: none;
 }
+
+/* Preview panel: header buttons (⛶ full window, ⤺ back to a node) */
+.mm-panel-tools {
+  display: inline-flex;
+  gap: 2px;
+  flex: none;
+}
+
+/* Right / bottom edge handles: drag to change only the width / height (UPDATE_NEEDS round 2) */
+.mm-panel-resize-right,
+.mm-panel-resize-bottom {
+  background: none;
+  border-radius: 0;
+  opacity: 1;
+}
+
+.mm-panel-resize-right {
+  top: 8px;
+  bottom: 16px;
+  right: 0;
+  width: 6px;
+  height: auto;
+  cursor: ew-resize;
+}
+
+.mm-panel-resize-bottom {
+  left: 8px;
+  right: 16px;
+  bottom: 0;
+  width: auto;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.mm-panel-resize-right:hover,
+.mm-panel-resize-bottom:hover {
+  background-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* A preview panel's section over the whole app window (PRD M-16) */
+.mindmap-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.mindmap-fullscreen-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px 6px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mindmap-fullscreen-header > span:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mindmap-fullscreen-hint {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.mindmap-fullscreen-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px max(24px, calc((100% - 960px) / 2));
+}

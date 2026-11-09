@@ -75,21 +75,33 @@ test('touchpad: two fingers pan the canvas, a pinch zooms around the fingers', a
 
   // Two-finger move: 10 small steps of (-6.5, -4.5) → content moves +65, +45; no zoom.
   const before = await center(page, '목표');
-  await touchpad(page, empty, Array.from({ length: 10 }, () => ({ dx: -6.5, dy: -4.5 })));
+  await touchpad(
+    page,
+    empty,
+    Array.from({ length: 10 }, () => ({ dx: -6.5, dy: -4.5 })),
+  );
   const panned = await center(page, '목표');
   expect(panned.x - before.x).toBeCloseTo(65, -1);
   expect(panned.y - before.y).toBeCloseTo(45, -1);
   expect(panned.width).toBeCloseTo(before.width, 0);
 
   // Spreading the fingers over the node zooms in around it.
-  await touchpad(page, panned, Array.from({ length: 10 }, () => ({ dy: -4.2, ctrl: true })));
+  await touchpad(
+    page,
+    panned,
+    Array.from({ length: 10 }, () => ({ dy: -4.2, ctrl: true })),
+  );
   const zoomed = await center(page, '목표');
   expect(zoomed.width).toBeGreaterThan(panned.width * 1.3);
   expect(Math.abs(zoomed.x - panned.x)).toBeLessThan(25);
   expect(Math.abs(zoomed.y - panned.y)).toBeLessThan(25);
 
   // Pinching zooms back out.
-  await touchpad(page, zoomed, Array.from({ length: 10 }, () => ({ dy: 4.2, ctrl: true })));
+  await touchpad(
+    page,
+    zoomed,
+    Array.from({ length: 10 }, () => ({ dy: 4.2, ctrl: true })),
+  );
   expect((await center(page, '목표')).width).toBeCloseTo(panned.width, 0);
   await expect(page.locator('.topbar-title')).not.toContainText('●');
 
@@ -152,7 +164,7 @@ test('a preview panel can be resized by dragging its corner, and the size is kep
   const scale = box.width / before.w;
 
   // Drag the bottom-right handle 200 x 150 screen pixels.
-  const handle = (await panel.locator('.mm-panel-resize').boundingBox())!;
+  const handle = (await panel.locator('.mm-panel-resize-corner').boundingBox())!;
   const from = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
@@ -177,6 +189,107 @@ test('a preview panel can be resized by dragging its corner, and the size is kep
 
   // Double-clicking the handle restores the default size.
   await page.getByTitle('전체 보기').click(); // the bigger panel can extend past the window edge
-  await panel.locator('.mm-panel-resize').dblclick();
+  await panel.locator('.mm-panel-resize-corner').dblclick();
   await expect.poll(async () => (await cssSize()).w).toBe(before.w);
+});
+
+test('dragging a panel edge widens what it shows, not just the node box', async ({ page }) => {
+  // UPDATE_NEEDS round 2: the library's own (invisible) side handle widened only the node box.
+  await openDemoFile(page, ['기획', 'PRD.md'], 'mindmap');
+  await waitForNode(page, '목표');
+  await node(page, '목표').getByRole('button', { name: '하위 내용을 포함한 프리뷰로 변경' }).click();
+  const panel = page.locator('foreignObject .mm-panel');
+  await expect(panel).toBeVisible();
+  const measure = () =>
+    panel.evaluate((el: HTMLElement) => ({
+      w: el.offsetWidth,
+      h: el.offsetHeight,
+      body: el.querySelector<HTMLElement>('.mm-panel-body')!.clientWidth,
+      holder: Number(el.closest('foreignObject')!.getAttribute('width')),
+      left: Math.round(el.getBoundingClientRect().left),
+    }));
+  const before = await measure();
+  const scale = (await panel.boundingBox())!.width / before.w;
+
+  // Drag the right edge 240 screen pixels to the right.
+  const edge = (await panel.locator('.mm-panel-resize-right').boundingBox())!;
+  const from = { x: edge.x + edge.width / 2, y: edge.y + edge.height / 2 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 240, from.y + 40, { steps: 12 });
+  await page.mouse.up();
+
+  await expect.poll(async () => (await measure()).w).toBeCloseTo(before.w + 240 / scale, -1);
+  const after = await measure();
+  // The content area grew with the panel; only the width changed (right edge).
+  expect(after.body - before.body).toBeCloseTo(after.w - before.w, -1);
+  expect(after.h).toBe(before.h);
+  // Node box and panel agree, and the panel stayed where it was on screen.
+  expect(after.holder).toBeCloseTo(after.w, 0);
+  expect(Math.abs(after.left - before.left)).toBeLessThanOrEqual(2);
+
+  // The library's side handles are off: dragging the panel's left side does not
+  // change the node box.
+  const box = (await panel.boundingBox())!;
+  await page.mouse.move(box.x + 1, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 120, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const holderW = Number(await page.locator('foreignObject', { has: page.locator('.mm-panel') }).getAttribute('width'));
+  expect(holderW).toBeCloseTo(after.w, 0);
+});
+
+test('a preview panel opens over the whole window, and its blocks can be edited there', async ({ page }) => {
+  await openDemoFile(page, ['기획', 'PRD.md'], 'mindmap');
+  await waitForNode(page, '목표');
+  await node(page, '목표').getByRole('button', { name: '하위 내용을 포함한 프리뷰로 변경' }).click();
+  await page
+    .locator('foreignObject .mm-panel')
+    .getByRole('button', { name: '창 전체로 크게 보기 (편집 가능)' })
+    .click();
+
+  const full = page.getByRole('dialog', { name: '목표 전체 화면' });
+  await expect(full).toBeVisible();
+  // Fills the app window.
+  const box = (await full.boundingBox())!;
+  const vp = page.viewportSize()!;
+  expect(box.width).toBe(vp.width);
+  expect(box.height).toBe(vp.height);
+
+  // Edit a block in place: Esc ends editing first, then closes the view.
+  await full.locator('.preview-block', { hasText: '메모장처럼' }).dblclick();
+  await expect(full.locator('.preview-block.editing .ProseMirror')).toBeFocused();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' 확대');
+  await page.keyboard.press('Escape');
+  await expect(full.locator('.preview-block', { hasText: '편집기 확대' })).toBeVisible();
+  await expect(full).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(full).toBeHidden();
+
+  // The edit is in the document, and the panel on the map shows it.
+  await expect(page.locator('.topbar-title')).toContainText('●');
+  await expect(page.locator('foreignObject .mm-panel')).toContainText('편집기 확대');
+  await page.keyboard.press('Control+1');
+  expect(await sourceText(page)).toContain('- 메모장처럼 가벼운 편집기 확대');
+});
+
+test('closing the full-window panel with ✕ keeps a block edit in progress', async ({ page }) => {
+  await openDemoFile(page, ['기획', 'PRD.md'], 'mindmap');
+  await waitForNode(page, '목표');
+  await node(page, '목표').getByRole('button', { name: '하위 내용을 포함한 프리뷰로 변경' }).click();
+  await page
+    .locator('foreignObject .mm-panel')
+    .getByRole('button', { name: '창 전체로 크게 보기 (편집 가능)' })
+    .click();
+  const full = page.getByRole('dialog', { name: '목표 전체 화면' });
+  await full.locator('.preview-block', { hasText: '메모장처럼' }).dblclick();
+  await expect(full.locator('.preview-block.editing .ProseMirror')).toBeFocused();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' 닫기');
+  await full.getByRole('button', { name: '전체 화면 닫기' }).click();
+  await expect(full).toBeHidden();
+  await page.keyboard.press('Control+1');
+  expect(await sourceText(page)).toContain('- 메모장처럼 가벼운 편집기 닫기');
 });
