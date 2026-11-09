@@ -203,6 +203,21 @@ export function MindMapView({
   const [palette, setPalette] = useState<{ id: string; left: number; top: number } | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [rename, setRename] = useState<Rename | null>(null);
+  /**
+   * Stable key of the node whose preview panel is open over the whole window (PRD M-16).
+   * Node ids are index paths, so after an edit the same id may name another node.
+   */
+  const [fullscreen, setFullscreen] = useState<string | null>(null);
+  const fullscreenNode = useMemo(() => {
+    if (fullscreen === null) return null;
+    for (const [id, key] of keys) if (key === fullscreen) return nodesById.get(id) ?? null;
+    return null;
+  }, [fullscreen, keys, nodesById]);
+  const fullscreenRef = useRef<string | null>(null);
+  const fullscreenHandle = useRef<EditFlushHandle | null>(null);
+  useEffect(() => {
+    fullscreenRef.current = fullscreenNode ? fullscreen : null;
+  });
   const [wheelLog, setWheelLog] = useState<string[] | null>(null);
   const wheelLogOn = useRef(false);
   const renameRef = useRef<RenameBoxHandle>(null);
@@ -224,13 +239,18 @@ export function MindMapView({
     });
   }, []);
   const selected = useRef<string | null>(null);
-  /** Node to select (and maybe rename) after the next redraw. */
-  const pending = useRef<{ id: string; rename: boolean } | null>(null);
+  /**
+   * Node to select (and maybe rename) after the next redraw. `anchor`: where the node's
+   * top-left corner was on screen; the view is moved so it stays there (a resized panel
+   * on a left branch would otherwise jump, as the layout keeps its right edge in place).
+   */
+  const pending = useRef<{ id: string; rename: boolean; anchor?: { left: number; top: number } } | null>(null);
 
   useImperativeHandle(handle, () => ({
     flush: () => {
       renameRef.current?.commit();
       cardHandles.current.forEach((h) => h.flush());
+      fullscreenHandle.current?.flush();
     },
   }));
 
@@ -285,7 +305,8 @@ export function MindMapView({
       if (key === undefined) return;
       if (size) panelSizes.current.set(key, size);
       else panelSizes.current.delete(key);
-      pending.current = { id, rename: false };
+      const r = contentRect(mapRef.current?.renderer.findNodeByUid(id));
+      pending.current = { id, rename: false, anchor: r ? { left: r.left, top: r.top } : undefined };
       mapRef.current?.setData(currentData());
     },
     [currentData],
@@ -423,7 +444,13 @@ export function MindMapView({
       const next = pending.current;
       pending.current = null;
       if (next) {
-        selectNode(next.id, true);
+        const moved = next.anchor && map?.renderer.findNodeByUid(next.id);
+        if (moved && next.anchor) {
+          const r = contentRect(moved)!;
+          map?.view.translateXY(next.anchor.left - r.left, next.anchor.top - r.top);
+        }
+        // A resized panel stays put even if it now reaches past the window edge.
+        selectNode(next.id, !next.anchor);
         if (next.rename) startRename(next.id);
       } else if (selected.current && latest.current.nodesById.has(selected.current)) {
         selectNode(selected.current, false);
@@ -444,7 +471,12 @@ export function MindMapView({
             onPreview: toggleCard,
             onTogglePanel: (id) => togglePanelRef.current(id),
             onResizePanel: (id, size) => resizePanelRef.current(id, size),
+            onFullscreen: (id) => setFullscreen(latest.current.keys.get(id) ?? null),
           }),
+        // The library's own width handles (invisible 4 px strips on a node's sides) only
+        // widen the node box, never its custom HTML: a panel's content stayed narrow
+        // (UPDATE_NEEDS round 2). Panels have their own edge/corner handles instead.
+        enableDragModifyNodeWidth: false,
         // Right-button drag moves the canvas. Wheel input (wheelGestures.ts): the mouse
         // wheel zooms around the pointer; on a touchpad two fingers pan and a pinch zooms.
         useLeftKeySelectionRightKeyDrag: true,
@@ -574,6 +606,8 @@ export function MindMapView({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTextInput(e.target)) return;
+      // A panel open over the window owns the keyboard (Esc closes it there).
+      if (fullscreenRef.current) return;
       // The library announces a click selection (node_active) on a timer, so a key pressed
       // right after the click would still see the old selection: read the live list first.
       const active = mapRef.current?.renderer.activeNodeList;
@@ -757,6 +791,72 @@ export function MindMapView({
           </div>
         );
       })}
+      {/* Gone from the document (deleted, or its heading removed): nothing to show. */}
+      {fullscreen !== null && fullscreenNode && (
+        <FullscreenPanel
+          key={fullscreen}
+          title={fullscreenNode.title || '(빈 항목)'}
+          text={text}
+          range={fullscreenNode.sectionRange}
+          onEdit={onEdit}
+          flushRef={fullscreenHandle}
+          onClose={() => setFullscreen(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+// ----- preview panel over the whole window (PRD M-16) ----------------------------------------
+
+/**
+ * A preview panel's section shown over the whole app window. Blocks are edited in
+ * place as in Preview mode (double-click); Esc (when not editing) or ✕ closes it and
+ * keeps any edit in progress.
+ */
+function FullscreenPanel({
+  title,
+  text,
+  range,
+  onEdit,
+  flushRef,
+  onClose,
+}: {
+  title: string;
+  text: string;
+  range: [number, number];
+  onEdit: (edit: TextEdit) => void;
+  /** Also the view's handle, so switching mode/file while editing here keeps the edit. */
+  flushRef: React.RefObject<EditFlushHandle | null>;
+  onClose: () => void;
+}) {
+  const close = useCallback(() => {
+    flushRef.current?.flush();
+    onClose();
+  }, [flushRef, onClose]);
+  useEffect(() => {
+    // A block editor stops its own Esc (it ends editing there first).
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [close]);
+  return (
+    <div className="mindmap-fullscreen" role="dialog" aria-label={`${title} 전체 화면`}>
+      <div className="mindmap-fullscreen-header">
+        <span>{title}</span>
+        <span className="mindmap-fullscreen-hint">블록 더블클릭: 편집 · Esc: 닫기</span>
+        <button className="icon-btn" onClick={close} title="닫기 (Esc)" aria-label="전체 화면 닫기">
+          <Icon name="close" />
+        </button>
+      </div>
+      <div className="mindmap-fullscreen-body">
+        <BlockList text={text} range={range} onEdit={onEdit} handle={flushRef} />
+      </div>
     </div>
   );
 }
@@ -861,6 +961,8 @@ interface NodeActions {
   onTogglePanel: (id: string) => void;
   /** A panel was dragged to a new size (null: reset to the default size). */
   onResizePanel: (id: string, size: PanelSize | null) => void;
+  /** Open the panel's section over the whole window. */
+  onFullscreen: (id: string) => void;
 }
 
 // Limits for a resized preview panel (CSS pixels at 100% zoom).
@@ -868,17 +970,23 @@ const PANEL_MIN = { width: 220, height: 120 };
 const PANEL_MAX = { width: 1600, height: 1400 };
 const clamp = (v: number, min: number, max: number) => Math.round(Math.min(max, Math.max(min, v)));
 
+type ResizeEdge = 'right' | 'bottom' | 'corner';
+
 /**
- * Corner handle that resizes a preview panel by dragging. The panel (and the
- * foreignObject holding it) follows the pointer live; on release the size is
+ * Handle that resizes a preview panel by dragging: its right edge (width), bottom
+ * edge (height) or bottom-right corner (both). The panel, the foreignObject holding
+ * it and the selection outline follow the pointer live; on release the size is
  * handed to the view, which lays the map out again around the new size.
  * Double-click puts the panel back to its default size.
  */
-function createPanelResizeHandle(panel: HTMLElement, uid: string, actions: NodeActions) {
+function createPanelResizeHandle(panel: HTMLElement, uid: string, actions: NodeActions, edge: ResizeEdge) {
   const handle = document.createElement('div');
-  handle.className = 'mm-panel-resize';
+  handle.className = `mm-panel-resize mm-panel-resize-${edge}`;
   handle.title = '드래그해서 크기 조절 (더블클릭: 기본 크기)';
-  handle.setAttribute('aria-label', '프리뷰 창 크기 조절');
+  handle.setAttribute(
+    'aria-label',
+    { right: '프리뷰 창 폭 조절', bottom: '프리뷰 창 높이 조절', corner: '프리뷰 창 크기 조절' }[edge],
+  );
   handle.addEventListener('dblclick', (e) => {
     e.stopPropagation();
     actions.onResizePanel(uid, null);
@@ -894,16 +1002,27 @@ function createPanelResizeHandle(panel: HTMLElement, uid: string, actions: NodeA
     const startW = panel.offsetWidth;
     const startH = panel.offsetHeight;
     const holder = panel.closest('foreignObject');
+    // The library's selection / hover outline around the node (drawn 3 px outside it).
+    const outline = holder?.parentElement?.querySelector<SVGRectElement>('rect.smm-hover-node') ?? null;
+    const pad = outline ? (Number(outline.getAttribute('width')) - Number(holder?.getAttribute('width'))) / 2 : 0;
     const size = { width: startW, height: startH };
     panel.classList.add('resizing');
     if (holder) holder.style.overflow = 'visible';
     const onMove = (ev: MouseEvent) => {
-      size.width = clamp(startW + (ev.clientX - e.clientX) / scale, PANEL_MIN.width, PANEL_MAX.width);
-      size.height = clamp(startH + (ev.clientY - e.clientY) / scale, PANEL_MIN.height, PANEL_MAX.height);
+      if (edge !== 'bottom') {
+        size.width = clamp(startW + (ev.clientX - e.clientX) / scale, PANEL_MIN.width, PANEL_MAX.width);
+      }
+      if (edge !== 'right') {
+        size.height = clamp(startH + (ev.clientY - e.clientY) / scale, PANEL_MIN.height, PANEL_MAX.height);
+      }
       applyPanelSize(panel, size);
       if (holder) {
         holder.setAttribute('width', String(Math.max(size.width, startW)));
         holder.setAttribute('height', String(Math.max(size.height, startH)));
+      }
+      if (outline && Number.isFinite(pad)) {
+        outline.setAttribute('width', String(size.width + 2 * pad));
+        outline.setAttribute('height', String(size.height + 2 * pad));
       }
     };
     const onUp = () => {
@@ -919,6 +1038,12 @@ function createPanelResizeHandle(panel: HTMLElement, uid: string, actions: NodeA
   return handle;
 }
 
+/** Screen box of a node's own content (without the selection outline drawn around it). */
+function contentRect(node: MindMapNodeInstance | null | undefined) {
+  if (!node) return null;
+  return (node.group.node.querySelector('foreignObject') ?? node.group.node).getBoundingClientRect();
+}
+
 function applyPanelSize(panel: HTMLElement, size: PanelSize) {
   panel.style.width = `${size.width}px`;
   panel.style.height = `${size.height}px`;
@@ -927,7 +1052,7 @@ function applyPanelSize(panel: HTMLElement, size: PanelSize) {
 
 /** A node shown as a preview panel: its title, a button back to a plain node, and the rendered section. */
 function createPanelContent(node: MindMapNodeInstance, html: string, actions: NodeActions) {
-  const { onTogglePanel } = actions;
+  const { onTogglePanel, onFullscreen } = actions;
   const uid = String(node.getData('uid'));
   const panel = document.createElement('div');
   panel.className = 'mm-panel';
@@ -938,7 +1063,13 @@ function createPanelContent(node: MindMapNodeInstance, html: string, actions: No
   const title = document.createElement('span');
   title.textContent = String(node.getData('text'));
   header.appendChild(title);
-  header.appendChild(nodeButton('⤺', '노드로 되돌리기 (하위 노드 다시 보기)', () => onTogglePanel(uid)));
+  const tools = document.createElement('span');
+  tools.className = 'mm-panel-tools';
+  tools.append(
+    nodeButton('⛶', '창 전체로 크게 보기 (편집 가능)', () => onFullscreen(uid)),
+    nodeButton('⤺', '노드로 되돌리기 (하위 노드 다시 보기)', () => onTogglePanel(uid)),
+  );
+  header.appendChild(tools);
   const body = document.createElement('div');
   body.className = 'markdown-body mm-panel-body';
   body.innerHTML = html; // rendered by remark-rehype without raw HTML (safe)
@@ -949,7 +1080,13 @@ function createPanelContent(node: MindMapNodeInstance, html: string, actions: No
     // A pinch (Ctrl+wheel) still zooms the map; scrolling scrolls the panel when it can.
     if (!e.ctrlKey && !e.metaKey && body.scrollHeight > body.clientHeight) e.stopPropagation();
   });
-  panel.append(header, body, createPanelResizeHandle(panel, uid, actions));
+  panel.append(
+    header,
+    body,
+    createPanelResizeHandle(panel, uid, actions, 'right'),
+    createPanelResizeHandle(panel, uid, actions, 'bottom'),
+    createPanelResizeHandle(panel, uid, actions, 'corner'),
+  );
   return panel;
 }
 

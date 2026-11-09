@@ -1,7 +1,7 @@
 # 구현 계획 — MarkDownMap
 
 > [PRD.md](PRD.md)의 요구사항을 어떻게 구현할지 정리한 문서
-> 문서 버전: v0.4 (2026-11-09) — Step 7: UPDATE_NEEDS 반영 (탐색기 새 파일, `Shift+Enter`, 노드 스타일·테마, 자유 배치 검토)
+> 문서 버전: v0.5 (2026-11-09) — Step 7: UPDATE_NEEDS 반영 (탐색기 새 파일, `Shift+Enter`, 노드 스타일·테마, 자유 배치 검토) · 2차: 프리뷰 패널 크기 조절 수정, 창 전체 보기
 
 ---
 
@@ -212,6 +212,10 @@ interface OutlineNode {
 - 노드 색/스타일 + 테마 3종 (M-10, D-9): 위 "노드 스타일 주석"
 - 노드 자유 배치 (M-15): [검토 문서](docs/review-node-free-drag.md)만 작성, 결정 대기
 - **완료 기준:** 단위 테스트 + E2E(`explorer-new-file`, `mindmap-keys`, `mindmap-style`)
+- **2차 (UPDATE_NEEDS 다시 작성):**
+  - 프리뷰 패널을 옆으로 늘리면 노드 상자만 커지고 내용은 그대로이던 문제 (M-14): 원인은 simple-mind-map이 기본으로 켜 두는 노드 폭 조절 손잡이(노드 양옆의 보이지 않는 4px 띠). 이 손잡이는 `customTextWidth`만 바꾸고 직접 만든 노드 HTML은 다시 그리지 않음 → `enableDragModifyNodeWidth: false`. 대신 패널에 오른쪽·아래 가장자리 손잡이 추가(모서리와 같은 로직, 방향만 다름), 끄는 동안 선택 테두리도 같이 늘림, 다시 그린 뒤 패널의 화면 위치를 그대로 두도록 뷰를 이동(왼쪽 가지에서 튀던 문제)
+  - 패널 창 전체 보기 (M-16): ⛶ → `FullscreenPanel`(앱 창을 덮는 `position: fixed` 화면) 안에 `BlockList`(`range = sectionRange`). 열린 노드는 안정 키로 기억(인덱스 id는 편집 후 다른 노드를 가리킬 수 있음). 열려 있는 동안 마인드맵 단축키는 꺼짐
+  - E2E: `mindmap-canvas`에 가장자리 드래그(안쪽 내용 폭, 화면 위치), 창 전체 보기 편집·닫기 2개
 
 ### 이후 (v1.x)
 - 타임라인·피시본 레이아웃, 마인드맵 이미지 내보내기
@@ -253,4 +257,5 @@ interface OutlineNode {
 9. ✅ 추가: MindMap 우클릭 드래그 이동, 휠 확대/축소, 터치패드 두 손가락 이동·핀치 확대/축소(숨김 진단 표시 Ctrl+Alt+W), 노드를 미리보기 패널로 바꾸기, 패널 크기 드래그 조절 (PRD M-13, M-14)
 10. ✅ Step 7 (UPDATE_NEEDS): 탐색기 우클릭 새 파일(C-10), 마인드맵 `Shift+Enter`·클릭 직후 키 입력 수정(M-5), 노드 색/스타일 팔레트와 테마 3종(M-10, D-9), 노드 자유 배치 검토 문서(M-15)
 11. ✅ E2E `success-criteria`의 Preview 편집 테스트 3개 실패 수정: 개발 모드의 React StrictMode가 컴포넌트를 두 번 마운트하고 Milkdown `destroy()`는 비동기라, 블록 하나에 편집기가 잠깐(약 25ms) 2개 있었음. 편집기를 다음 틱에 만들고 첫 마운트의 타이머는 취소(`BlockEditor.tsx`, MindMap과 같은 방식). 설치판에는 영향 없던 개발 모드 전용 문제
-12. ⏳ 남은 것: 자유 배치(M-15) 결정, 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0), GitHub Releases에 설치 파일 올리기
+12. ✅ UPDATE_NEEDS 2차: 프리뷰 패널 크기 조절 시 내용이 넓어지지 않던 문제 수정(M-14), 패널 창 전체 보기·편집(M-16)
+13. ⏳ 남은 것: 자유 배치(M-15) 결정, 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0), GitHub Releases에 설치 파일 올리기
