@@ -258,7 +258,7 @@ test('a preview panel opens over the whole window, and its blocks can be edited 
   expect(box.height).toBe(vp.height);
 
   // Edit a block in place: Esc ends editing first, then closes the view.
-  await full.locator('.preview-block', { hasText: '메모장처럼' }).dblclick();
+  await full.locator('.preview-block', { hasText: '메모장처럼' }).click();
   await expect(full.locator('.preview-block.editing .ProseMirror')).toBeFocused();
   await page.keyboard.press('End');
   await page.keyboard.type(' 확대');
@@ -284,7 +284,7 @@ test('closing the full-window panel with ✕ keeps a block edit in progress', as
     .getByRole('button', { name: '창 전체로 크게 보기 (편집 가능)' })
     .click();
   const full = page.getByRole('dialog', { name: '목표 전체 화면' });
-  await full.locator('.preview-block', { hasText: '메모장처럼' }).dblclick();
+  await full.locator('.preview-block', { hasText: '메모장처럼' }).click();
   await expect(full.locator('.preview-block.editing .ProseMirror')).toBeFocused();
   await page.keyboard.press('End');
   await page.keyboard.type(' 닫기');

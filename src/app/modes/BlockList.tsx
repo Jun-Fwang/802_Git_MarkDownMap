@@ -4,6 +4,7 @@ import type { Range } from '../../core/outline/outline';
 import type { TextEdit } from '../../core/treeOps/treeOps';
 import { openExternal } from '../platform';
 import { BlockEditor, type BlockEditorHandle } from './BlockEditor';
+import { selectionMarkdown } from './copyMarkdown';
 
 export interface EditFlushHandle {
   /** Finishes an in-progress block edit synchronously (before save / file switch / close). */
@@ -22,7 +23,7 @@ interface BlockListProps {
 }
 
 /**
- * Rendered markdown blocks; double-click one to edit just that block (PRD P-2).
+ * Rendered markdown blocks; click one to edit just that block where it was clicked (PRD P-2).
  * The rest of the file is never re-serialized, so untouched text stays exactly
  * as written (P-9). Used by the Preview mode and the mind-map cards (M-9).
  */
@@ -32,8 +33,14 @@ export function BlockList({ text, range, onEdit, handle, appendable = false }: B
     () => (range ? allBlocks.filter((b) => b.from >= range[0] && b.to <= range[1]) : allBlocks),
     [allBlocks, range],
   );
-  const [editing, setEditing] = useState<{ from: number; to: number } | null>(null);
+  /** Block being edited; `caret`: the screen point that was clicked (the caret goes there). */
+  const [editing, setEditing] = useState<{ from: number; to: number; caret?: { x: number; y: number } } | null>(null);
   const editorRef = useRef<BlockEditorHandle>(null);
+  const articleRef = useRef<HTMLElement>(null);
+  /** Where a left-button press started, on which block (source start, screen top), in which text. */
+  const pressed = useRef<{ x: number; y: number; from: number; top: number; base: string } | null>(null);
+  /** The last edit made here and the text it applied to. */
+  const lastEdit = useRef<{ base: string; edit: TextEdit } | null>(null);
 
   useImperativeHandle(handle, () => ({
     flush: () => {
@@ -44,7 +51,9 @@ export function BlockList({ text, range, onEdit, handle, appendable = false }: B
 
   const commit = (from: number, to: number) => (initial: string, final: string) => {
     const edit = blockEdit(text, from, to, initial, final);
-    if (edit) onEdit(edit);
+    if (!edit) return;
+    lastEdit.current = { base: text, edit };
+    onEdit(edit);
   };
 
   const appendCommit = (initial: string, final: string) => {
@@ -64,17 +73,63 @@ export function BlockList({ text, range, onEdit, handle, appendable = false }: B
     if (/^https?:\/\//i.test(href)) void openExternal(href);
   };
 
+  // A click (press and release in place) on a block edits it, with the caret where it
+  // was clicked (UPDATE_NEEDS round 3, item 2). The block is the one pressed: the press
+  // closes an open editor first, which may change the text and move the blocks below it.
+  const onMouseDown = (e: React.MouseEvent) => {
+    pressed.current = null;
+    const target = e.target as Element;
+    if (e.button !== 0 || target.closest('a[href], .preview-block.editing, input, button')) return;
+    const el = target.closest<HTMLElement>('[data-block]');
+    if (el?.dataset.from === undefined) return;
+    const top = el.getBoundingClientRect().top;
+    pressed.current = { x: e.clientX, y: e.clientY, from: Number(el.dataset.from), top, base: text };
+  };
+  const onMouseUp = (e: React.MouseEvent) => {
+    const start = pressed.current;
+    pressed.current = null;
+    if (!start || e.button !== 0 || e.detail > 1) return;
+    // Dragging selects text (to copy it) instead.
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 4) return;
+    // The press closed an editor whose edit changed the text: the block may have moved.
+    let from = start.from;
+    const last = lastEdit.current;
+    if (start.base !== text && last?.base === start.base && from >= last.edit.to) {
+      from += last.edit.insert.length - (last.edit.to - last.edit.from);
+    }
+    const block = blocks.find((b) => b.from === from);
+    if (!block) return;
+    const el = articleRef.current?.querySelector<HTMLElement>(`[data-block][data-from="${block.from}"]`);
+    const moved = el ? el.getBoundingClientRect().top - start.top : 0;
+    setEditing({ from: block.from, to: block.to, caret: { x: start.x, y: start.y + moved } });
+  };
+
+  // Copying rendered text puts its markdown on the clipboard (UPDATE_NEEDS round 3, item 6).
+  const onCopy = (e: React.ClipboardEvent) => {
+    const md = articleRef.current && selectionMarkdown(articleRef.current, text, blocks);
+    if (md === null || md === undefined) return;
+    e.preventDefault();
+    e.clipboardData.setData('text/plain', md);
+  };
+
   const appending = editing !== null && editing.from === text.length && blocks.every((b) => b.from !== text.length);
 
   return (
     <>
-      <article className="markdown-body" onClick={onClick}>
+      <article
+        className="markdown-body"
+        ref={articleRef}
+        onClick={onClick}
+        onMouseDown={onMouseDown}
+        onMouseUp={onMouseUp}
+        onCopy={onCopy}
+      >
         {blocks.length === 0 && !editing && (
           <p
             className="preview-empty"
-            onDoubleClick={appendable ? () => setEditing({ from: text.length, to: text.length }) : undefined}
+            onClick={appendable ? () => setEditing({ from: text.length, to: text.length }) : undefined}
           >
-            {appendable ? '빈 문서입니다. 더블클릭해서 쓰기 시작하세요.' : '(내용 없음)'}
+            {appendable ? '빈 문서입니다. 클릭해서 쓰기 시작하세요.' : '(내용 없음)'}
           </p>
         )}
         {blocks.map((block, i) => {
@@ -83,6 +138,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false }: B
               <div key={`edit-${block.from}`} data-block data-from={block.from} className="preview-block editing">
                 <BlockEditor
                   source={text.slice(block.from, block.to)}
+                  caret={editing.caret}
                   onCommit={commit(block.from, block.to)}
                   onRequestClose={() => setEditing(null)}
                   handle={editorRef}
@@ -97,18 +153,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false }: B
               data-block
               data-from={editable ? block.from : undefined}
               className={`preview-block${editable ? ' editable' : ''}`}
-              title={editable ? '더블클릭해서 편집' : undefined}
-              onDoubleClick={
-                editable
-                  ? (e) => {
-                      e.stopPropagation();
-                      if ((e.target as Element).closest('a')) return;
-                      // A second double-click while editing first finishes the current block.
-                      if (editing) setEditing(null);
-                      else setEditing({ from: block.from, to: block.to });
-                    }
-                  : undefined
-              }
+              title={editable ? '클릭해서 편집' : undefined}
               dangerouslySetInnerHTML={{ __html: block.html }}
             />
           );

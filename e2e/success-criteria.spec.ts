@@ -14,7 +14,7 @@ test('1. editing across the three modes loses nothing', async ({ page }) => {
 
   // Preview: edit one block in place.
   await page.keyboard.press('Control+2');
-  await page.locator('.preview-block', { hasText: '노드 미리보기' }).dblclick();
+  await page.locator('.preview-block', { hasText: '노드 미리보기' }).click();
   await expect(page.locator('.preview-block.editing .ProseMirror')).toBeFocused();
   await page.keyboard.press('End');
   await page.keyboard.type(' 수정');
@@ -90,7 +90,7 @@ test('5. saved files are plain markdown and untouched blocks stay byte-for-byte'
   const original = '# PRD\n\n## 목표\n- 메모장처럼 가벼운 편집기\n- 세 가지 모드\n';
 
   // Opening a block and closing it without changes must not touch the file (PRD P-9).
-  await page.locator('.preview-block', { hasText: '메모장처럼' }).dblclick();
+  await page.locator('.preview-block', { hasText: '메모장처럼' }).click();
   await expect(page.locator('.preview-block.editing .ProseMirror')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.locator('.topbar-title')).not.toContainText('●');

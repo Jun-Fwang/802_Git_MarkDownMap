@@ -746,7 +746,7 @@ kbd {
 /* Preview: editable blocks */
 .preview-block {
   margin: 0 -10px;
-  padding: 0 10px;
+  padding: 4px 10px;
   border: 1px solid transparent;
   border-radius: 6px;
 }
@@ -761,11 +761,16 @@ kbd {
 
 /* Keep the normal spacing between blocks (margins do not collapse through the wrapper). */
 .preview-block + .preview-block {
-  margin-top: 1em;
+  margin-top: 0.6em;
+}
+
+/* Every block shows a faint outline, so the document's structure is visible (UPDATE_NEEDS round 3, item 4). */
+.preview-block {
+  border-color: color-mix(in srgb, var(--fg) 8%, transparent);
 }
 
 .preview-block.editable:hover {
-  border-color: color-mix(in srgb, var(--fg) 10%, transparent);
+  border-color: color-mix(in srgb, var(--fg) 22%, transparent);
   cursor: text;
 }
 
@@ -824,8 +829,165 @@ kbd {
   background: transparent;
 }
 
+/*
+ * While a block is edited it keeps the preview's look (UPDATE_NEEDS round 3, item 3):
+ * same text position, font sizes, spacing and colors as .markdown-body, so the text
+ * does not jump or change size. Crepe's own sizes (h1 2.6em, p padding…) are replaced.
+ * The block handle (+ / drag) sits in the margin to the left of the text.
+ */
 .block-editor .milkdown .ProseMirror {
-  padding: 8px 10px 8px 44px;
+  padding: 4px 10px;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+/* As .preview-block: no outer margin on the first / last element (Crepe puts a virtual-cursor div first). */
+.block-editor .milkdown .ProseMirror > :is(:first-child, .prosemirror-virtual-cursor:first-child + *) {
+  margin-top: 0 !important;
+}
+
+.block-editor .milkdown .ProseMirror > :last-child,
+.block-editor .milkdown .ProseMirror > :has(+ p:last-child > .ProseMirror-trailingBreak:only-child) {
+  margin-bottom: 0 !important;
+}
+
+/* The empty line Crepe keeps after a list / quote (to type below it) takes little room. */
+.block-editor .milkdown .ProseMirror > p:last-child:has(> .ProseMirror-trailingBreak:only-child) {
+  height: 0.8em;
+}
+
+.block-editor .milkdown table {
+  width: auto;
+}
+
+.block-editor .milkdown .ProseMirror h1,
+.block-editor .milkdown .ProseMirror h2,
+.block-editor .milkdown .ProseMirror h3,
+.block-editor .milkdown .ProseMirror h4,
+.block-editor .milkdown .ProseMirror h5,
+.block-editor .milkdown .ProseMirror h6 {
+  margin: 1.4em 0 0.6em;
+  padding: 0;
+  font-family: var(--font-ui);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.block-editor .milkdown .ProseMirror h1 {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--border);
+  font-size: 1.9em;
+}
+
+.block-editor .milkdown .ProseMirror h2 {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--border);
+  font-size: 1.45em;
+}
+
+.block-editor .milkdown .ProseMirror h3 {
+  font-size: 1.2em;
+}
+
+.block-editor .milkdown .ProseMirror h4,
+.block-editor .milkdown .ProseMirror h5,
+.block-editor .milkdown .ProseMirror h6 {
+  font-size: 1em;
+}
+
+.block-editor .milkdown .ProseMirror p {
+  margin: 0 0 1em;
+  padding: 0;
+  font-size: 1em;
+  line-height: 1.7;
+}
+
+.block-editor .milkdown .ProseMirror ul,
+.block-editor .milkdown .ProseMirror ol,
+.block-editor .milkdown .ProseMirror blockquote,
+.block-editor .milkdown .ProseMirror pre,
+.block-editor .milkdown .ProseMirror table {
+  margin: 0 0 1em;
+}
+
+/* List items: Crepe draws its own marker column; size it like the preview's 2em indent. */
+.block-editor .milkdown .milkdown-list-item-block li {
+  gap: 0;
+}
+
+.block-editor .milkdown .milkdown-list-item-block li .label-wrapper {
+  width: 2em;
+  height: 1.7em;
+  flex: none;
+  justify-content: flex-start;
+  padding-left: calc(2em - 1.3em);
+  color: var(--fg);
+}
+
+.block-editor .milkdown .milkdown-list-item-block li .label-wrapper .label {
+  width: auto;
+  height: 1.7em;
+  padding: 0;
+  text-align: left;
+}
+
+.block-editor .milkdown .milkdown-list-item-block .content-dom > ul,
+.block-editor .milkdown .milkdown-list-item-block .content-dom > ol,
+.block-editor .milkdown .milkdown-list-item-block + .milkdown-list-item-block,
+.block-editor .milkdown .milkdown-list-item-block li + li {
+  margin-top: 0.25em;
+}
+
+.block-editor .milkdown .milkdown-list-item-block p,
+.block-editor .milkdown .milkdown-list-item-block ul,
+.block-editor .milkdown .milkdown-list-item-block ol {
+  margin-bottom: 0;
+}
+
+.block-editor .milkdown .ProseMirror blockquote {
+  box-sizing: border-box;
+  padding: 0 1em;
+  border-left: 4px solid var(--border);
+  color: var(--fg-muted);
+}
+
+.block-editor .milkdown .ProseMirror blockquote::before {
+  display: none;
+}
+
+.block-editor .milkdown .ProseMirror code {
+  display: inline;
+  padding: 0.15em 0.4em;
+  border-radius: 4px;
+  background: var(--bg-soft);
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  line-height: inherit;
+}
+
+.block-editor .milkdown .ProseMirror pre code {
+  padding: 0;
+  background: none;
+}
+
+.block-editor .milkdown .ProseMirror a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.block-editor .milkdown .ProseMirror hr {
+  height: 1px;
+  margin: 1.5em 0;
+  padding: 0;
+  background: var(--border);
+}
+
+.block-editor .milkdown .ProseMirror th,
+.block-editor .milkdown .ProseMirror td {
+  padding: 6px 13px;
+  font-size: 1em;
+  line-height: 1.7;
 }
 
 /* The editor stays laid out while another mode is shown (keeps scroll position, can be measured). */
@@ -1172,4 +1334,28 @@ kbd {
   min-height: 0;
   overflow: auto;
   padding: 16px max(24px, calc((100% - 960px) / 2));
+}
+
+/* "/ " at the start of a line in a block editor: change that line's format */
+.milkdown-format-menu {
+  position: fixed;
+  z-index: 200;
+  min-width: 140px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px var(--font-ui);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+
+.milkdown-format-menu-item {
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.milkdown-format-menu-item.active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
 }

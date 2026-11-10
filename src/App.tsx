@@ -43,10 +43,19 @@ export default function App() {
   useEffect(() => store(MODE_KEY, mode), [mode]);
 
   // Ctrl+B: explorer (as in VS Code). Ctrl+1/2/3: Editor / Preview / MindMap (PRD C-2).
+  // Ctrl+Shift+V: the next mode, Editor → Preview → MindMap → Editor (UPDATE_NEEDS round 3).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const key = e.key.toLowerCase();
+      if (e.shiftKey && key === 'v') {
+        // Capture phase, before an editor takes it as "paste as plain text".
+        e.preventDefault();
+        e.stopPropagation();
+        setMode((m) => MODES[(MODES.findIndex((x) => x.id === m) + 1) % MODES.length].id);
+        return;
+      }
+      if (e.shiftKey) return;
       if (key === 'b') {
         e.preventDefault();
         setExplorerVisible((v) => !v);
@@ -58,8 +67,8 @@ export default function App() {
         setMode(target.id);
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
   return (

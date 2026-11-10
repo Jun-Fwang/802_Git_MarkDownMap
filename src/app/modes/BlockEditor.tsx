@@ -1,9 +1,11 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { Crepe } from '@milkdown/crepe';
 import { editorViewCtx, remarkStringifyOptionsCtx } from '@milkdown/kit/core';
-import { Selection } from '@milkdown/kit/prose/state';
+import { Selection, TextSelection } from '@milkdown/kit/prose/state';
+import { $prose } from '@milkdown/kit/utils';
 import '@milkdown/crepe/theme/common/style.css';
 import { detectStyle } from '../../core/markdown/blocks';
+import { formatMenuPlugin } from './formatMenu';
 
 export interface BlockEditorHandle {
   /** Ends editing now and reports the result (no-op if already reported). */
@@ -13,6 +15,8 @@ export interface BlockEditorHandle {
 interface BlockEditorProps {
   /** Markdown source of the block being edited. */
   source: string;
+  /** Screen point that was clicked to start editing: the caret goes there (end of the block if absent). */
+  caret?: { x: number; y: number };
   /** Called exactly once when editing ends: what the editor produced at the start and at the end. */
   onCommit: (initial: string, final: string) => void;
   /** The user asked to stop editing (Esc, Ctrl+Enter, click outside). */
@@ -24,7 +28,7 @@ interface BlockEditorProps {
  * WYSIWYG editor (Milkdown Crepe) for one preview block (PRD P-2 ~ P-6):
  * `/` slash menu, markdown shortcuts while typing, floating format toolbar.
  */
-export function BlockEditor({ source, onCommit, onRequestClose, handle }: BlockEditorProps) {
+export function BlockEditor({ source, caret, onCommit, onRequestClose, handle }: BlockEditorProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const crepeRef = useRef<Crepe | null>(null);
   const initialRef = useRef<string | null>(null);
@@ -68,17 +72,23 @@ export function BlockEditor({ source, onCommit, onRequestClose, handle }: BlockE
       crepe.editor.config((ctx) =>
         ctx.update(remarkStringifyOptionsCtx, (prev) => ({ ...prev, ...detectStyle(source) })),
       );
+      crepe.editor.use($prose(() => formatMenuPlugin()));
       crepeRef.current = crepe;
       const created = crepe;
       void created.create().then(() => {
         if (!alive) return;
         initialRef.current = created.getMarkdown();
-        // Cursor at the end of the block, so typing works right away.
+        // Caret where the block was clicked (the editor looks like the preview, so the
+        // point lands on the same text), else at the end; typing works right away.
         created.editor.action((ctx) => {
           const view = ctx.get(editorViewCtx);
-          view.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)));
+          const hit = caret ? view.posAtCoords({ left: caret.x, top: caret.y }) : null;
+          const selection = hit ? TextSelection.near(view.state.doc.resolve(hit.pos)) : Selection.atEnd(view.state.doc);
+          view.dispatch(view.state.tr.setSelection(selection));
           view.focus();
         });
+        // Caret placed: typing goes where the user clicked (tests wait for this).
+        rootRef.current?.setAttribute('data-ready', '');
       });
     }, 0);
     return () => {
