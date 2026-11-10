@@ -265,4 +265,5 @@ interface OutlineNode {
 16. ✅ v0.1.3 릴리스: 3차 변경(Preview 클릭 편집, 파일 탭, 화면 분할 등)을 GitHub Releases에 올림
 17. ✅ 4차 PR D (Preview 제목 접기, PRD P-13): `core/outline/fold.ts`(접을 수 있는 제목 = 루트가 아닌 heading 노드, 숨길 블록 = 그 노드의 sectionRange 안 블록, `unfoldAt`, `foldToLevel`). 접힘은 문서별 `MindMapViewState.collapsed`(마인드맵과 같은 안정 키)를 그대로 쓰고, `listeners`로 같은 문서를 보는 다른 화면(마인드맵·Preview)에 알림. 접기 버튼은 제목 html 안에 넣어 블록 구조(`.preview-block > :first-child` 등)를 유지. E2E `preview-fold` 4개
 18. ✅ 4차 PR E (콜아웃, PRD P-14): `core/markdown/callout.ts` — 원문 읽기·다시 쓰기(`parseCalloutSource`, `buildCallout`, `wrapInCallout`, `unwrapCallout`, `setCalloutColor`)와 remark-rehype `blockquote` 처리기(첫 줄이 `[!종류|색]`이면 아이콘·제목·본문 박스, 아니면 기본 인용). Preview와 마인드맵 패널 렌더링 모두 사용. 편집은 안쪽 내용만 Crepe에 넣고 저장할 때 `> `·표시를 다시 붙임. 우클릭 메뉴 `BlockMenu`(선택 블록 묶기·만들기·색·해제), 🎨 버튼, `/ ` 메뉴 항목(`formatMenuPlugin(extra)`, 편집기는 `cancel()` 후 블록 전체를 바꿈). 색 9개는 CSS 변수 `--callout` + `--callout-tint`(라이트 16%, 다크 26%). E2E `callout` 4개
-19. ⏳ 남은 것: 자유 배치(M-15) 결정, 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0)
+19. ✅ v0.1.4 릴리스: 4차 변경(제목 접기, 콜아웃)을 GitHub Releases에 올림
+20. ⏳ 남은 것: 자유 배치(M-15) 결정, 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0)
