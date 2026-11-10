@@ -861,7 +861,7 @@ function FullscreenPanel({
     <div className="mindmap-fullscreen" role="dialog" aria-label={`${title} 전체 화면`}>
       <div className="mindmap-fullscreen-header">
         <span>{title}</span>
-        <span className="mindmap-fullscreen-hint">블록 더블클릭: 편집 · Esc: 닫기</span>
+        <span className="mindmap-fullscreen-hint">블록 클릭: 편집 · Esc: 닫기</span>
         <button className="icon-btn" onClick={close} title="닫기 (Esc)" aria-label="전체 화면 닫기">
           <Icon name="close" />
         </button>

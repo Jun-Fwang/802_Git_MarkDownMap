@@ -259,4 +259,6 @@ interface OutlineNode {
 10. ✅ Step 7 (UPDATE_NEEDS): 탐색기 우클릭 새 파일(C-10), 마인드맵 `Shift+Enter`·클릭 직후 키 입력 수정(M-5), 노드 색/스타일 팔레트와 테마 3종(M-10, D-9), 노드 자유 배치 검토 문서(M-15)
 11. ✅ E2E `success-criteria`의 Preview 편집 테스트 3개 실패 수정: 개발 모드의 React StrictMode가 컴포넌트를 두 번 마운트하고 Milkdown `destroy()`는 비동기라, 블록 하나에 편집기가 잠깐(약 25ms) 2개 있었음. 편집기를 다음 틱에 만들고 첫 마운트의 타이머는 취소(`BlockEditor.tsx`, MindMap과 같은 방식). 설치판에는 영향 없던 개발 모드 전용 문제
 12. ✅ UPDATE_NEEDS 2차: 프리뷰 패널 크기 조절 시 내용이 넓어지지 않던 문제 수정(M-14), 패널 창 전체 보기·편집(M-16)
-13. ⏳ 남은 것: 자유 배치(M-15) 결정, 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0), GitHub Releases에 설치 파일 올리기
+13. ✅ UPDATE_NEEDS 3차 PR A (Preview): 클릭 한 번으로 편집 + 클릭 위치에 커서(`posAtCoords`; 누른 블록 기준이라 열린 편집기가 닫히며 글이 바뀌어도 맞는 블록), 편집기에 미리보기 스타일 적용(Crepe 크기·여백 덮어쓰기, 목록 표시 칸 2em), 줄 맨 앞 `/ ` 형식 메뉴(`formatMenu.ts`, ProseMirror 플러그인), 블록 테두리, `Ctrl+Shift+V` 모드 순환(캡처 단계에서 받아 붙여넣기보다 먼저), 복사 시 마크다운(`copyMarkdown.ts`, 일부 선택은 `htmlToMarkdown.ts`: hast → mdast → markdown). E2E `preview-editing` 8개
+14. ⏳ UPDATE_NEEDS 3차 PR B(파일 탭), PR C(화면 분할)
+15. ⏳ 남은 것: 자유 배치(M-15) 결정, 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0), GitHub Releases에 설치 파일 올리기
