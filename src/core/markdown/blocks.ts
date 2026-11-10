@@ -3,6 +3,7 @@ import remarkRehype from 'remark-rehype';
 import { toHtml } from 'hast-util-to-html';
 import type { Root as HastRoot } from 'hast';
 import type { TextEdit } from '../treeOps/treeOps';
+import { calloutHandlers } from './callout';
 import { parseMarkdown } from './parse';
 
 /** One top-level block of the preview, tied to its source range. */
@@ -14,7 +15,7 @@ export interface RenderedBlock {
 }
 
 // Raw HTML in the markdown is dropped (remark-rehype default), so the html is safe to inject.
-const toHast = unified().use(remarkRehype);
+const toHast = unified().use(remarkRehype, { handlers: calloutHandlers });
 
 /**
  * Renders the document as separate top-level blocks (paragraph, heading, list,

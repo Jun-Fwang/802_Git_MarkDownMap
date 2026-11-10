@@ -13,6 +13,7 @@
   --md-keyword: #cf222e;
   --md-string: #0a3069;
   --md-number: #0550ae;
+  --callout-tint: 16%;
   --font-ui: 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-mono: 'Cascadia Code', Consolas, monospace;
   color-scheme: light;
@@ -21,6 +22,7 @@
 /* Dark palette: follows the OS unless the user picked a theme (data-theme on <html>). */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
+    --callout-tint: 26%;
     --bg: #1e1f22;
     --bg-soft: #26282c;
     --fg: #e6e6e6;
@@ -38,6 +40,7 @@
 }
 
 :root[data-theme='dark'] {
+  --callout-tint: 26%;
   --bg: #1e1f22;
   --bg-soft: #26282c;
   --fg: #e6e6e6;
@@ -875,6 +878,147 @@ kbd {
 .preview-fold-tools button:hover {
   border-color: var(--accent);
   color: var(--fg);
+}
+
+/* Callouts (PRD P-14): a tinted box with an icon; > [!note|color] in the file. */
+[data-color='gray'] { --callout: #9b9a97; }
+[data-color='brown'] { --callout: #a1785c; }
+[data-color='orange'] { --callout: #e9852f; }
+[data-color='yellow'] { --callout: #e0b000; }
+[data-color='green'] { --callout: #3fa58c; }
+[data-color='blue'] { --callout: #2e8bd8; }
+[data-color='purple'] { --callout: #9a6dd7; }
+[data-color='pink'] { --callout: #e255a1; }
+[data-color='red'] { --callout: #e03e3e; }
+
+.markdown-body .callout {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 12px 16px 12px 12px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--callout) var(--callout-tint), var(--bg));
+}
+
+.markdown-body .callout:last-child {
+  margin-bottom: 0;
+}
+
+.callout-icon {
+  flex: none;
+  width: 1.5em;
+  text-align: center;
+  line-height: 1.7;
+  user-select: none;
+}
+
+.callout-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.callout-content > :first-child {
+  margin-top: 0;
+}
+
+.callout-content > :last-child {
+  margin-bottom: 0;
+}
+
+.callout-title {
+  font-weight: 600;
+}
+
+.callout-title + * {
+  margin-top: 4px;
+}
+
+/* 🎨 on a callout (shown on hover): its background color. */
+.callout-color-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.callout-color-btn::before {
+  content: '🎨';
+  font-size: 14px;
+}
+
+.preview-block:hover .callout-color-btn,
+.callout-color-btn:focus-visible {
+  opacity: 0.85;
+}
+
+.callout-color-btn:hover {
+  border-color: color-mix(in srgb, var(--fg) 20%, transparent);
+  background: var(--bg);
+  opacity: 1;
+}
+
+/* Editing a callout's content: the box stays around the editor. */
+.preview-block.editing.callout-editing {
+  position: relative;
+  padding: 8px 6px 8px 34px;
+  background: color-mix(in srgb, var(--callout) var(--callout-tint), var(--bg));
+}
+
+.preview-block.editing.callout-editing::before {
+  content: attr(data-icon);
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  width: 1.5em;
+  text-align: center;
+  line-height: 1.7;
+}
+
+.preview-block.editing.callout-editing .milkdown {
+  --crepe-color-background: transparent;
+  background: transparent;
+}
+
+.block-menu {
+  min-width: 200px;
+}
+
+.block-menu-label {
+  padding: 6px 10px 2px;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+.menu .callout-swatches {
+  display: grid;
+  grid-template-columns: repeat(9, 22px);
+  gap: 4px;
+  padding: 4px 10px 8px;
+}
+
+.menu .callout-swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--callout) 60%, var(--bg));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--callout) 45%, var(--bg));
+}
+
+.menu .callout-swatch:hover:not(:disabled) {
+  background: var(--callout);
+}
+
+.menu .callout-swatch[aria-checked='true'] {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
 }
 
 .preview-empty {

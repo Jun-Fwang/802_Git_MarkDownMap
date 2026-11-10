@@ -1,10 +1,21 @@
-import { useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
-import { blockEdit, renderBlocks } from '../../core/markdown/blocks';
+import { useCallback, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { blockEdit, renderBlocks, type RenderedBlock } from '../../core/markdown/blocks';
+import {
+  buildCallout,
+  calloutColor,
+  calloutIcon,
+  parseCalloutSource,
+  setCalloutColor,
+  unwrapCallout,
+  wrapInCallout,
+  type CalloutColor,
+} from '../../core/markdown/callout';
 import type { FoldState } from '../../core/outline/fold';
 import type { Range } from '../../core/outline/outline';
 import type { TextEdit } from '../../core/treeOps/treeOps';
 import { openExternal } from '../platform';
 import { BlockEditor, type BlockEditorHandle } from './BlockEditor';
+import { BlockMenu, type BlockMenuState } from './BlockMenu';
 import { selectionMarkdown } from './copyMarkdown';
 
 export interface EditFlushHandle {
@@ -32,6 +43,14 @@ function withFoldButton(html: string, folded: boolean, title: string) {
   const button = `<button type="button" class="fold-toggle" aria-expanded="${!folded}" aria-label="${escapeAttr(label)}" title="${folded ? '펼치기' : '접기'}"></button>`;
   return html.replace(/^<h[1-6][^>]*>/, (open) => open + button);
 }
+
+/** Puts the callout's 🎨 button inside its box (the block's html is a single callout `<div>`). */
+function withColorButton(html: string) {
+  const button = '<button type="button" class="callout-color-btn" aria-label="콜아웃 배경색" title="배경색"></button>';
+  return html.replace(/^<div class="callout"[^>]*>/, (open) => open + button);
+}
+
+const isCalloutHtml = (html: string) => html.startsWith('<div class="callout"');
 
 const escapeAttr = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -72,6 +91,20 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     lastEdit.current = { base: text, edit };
     onEdit(edit);
   };
+  /**
+   * A block's source while editing, and how the edited content goes back: a callout
+   * is edited without its `> ` prefixes and marker (PRD P-14), which are put back.
+   */
+  const editSource = (block: RenderedBlock) => {
+    const source = text.slice(block.from, block.to);
+    const callout = parseCalloutSource(source);
+    return { source: callout ? callout.inner : source, callout };
+  };
+  const saveEdit = (block: RenderedBlock, initial: string, final: string) => {
+    const callout = parseCalloutSource(text.slice(block.from, block.to));
+    if (!callout) return commit(block.from, block.to)(initial, final);
+    commit(block.from, block.to)(buildCallout(callout, initial), final.trim() ? buildCallout(callout, final) : '');
+  };
 
   const appendCommit = (initial: string, final: string) => {
     const edit = blockEdit(text, text.length, text.length, initial, final);
@@ -83,6 +116,14 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
 
   // Links open in the system browser; never navigate the app window.
   const onClick = (e: React.MouseEvent) => {
+    const colorButton = (e.target as Element).closest<HTMLElement>('.callout-color-btn');
+    if (colorButton) {
+      const el = colorButton.closest<HTMLElement>('[data-from]');
+      const block = blocks.find((b) => b.from === Number(el?.dataset.from));
+      const r = colorButton.getBoundingClientRect();
+      if (block) openMenu(r.left, r.bottom + 4, [], block);
+      return;
+    }
     const toggle = (e.target as Element).closest<HTMLElement>('.fold-toggle');
     if (toggle) {
       const from = Number(toggle.closest<HTMLElement>('[data-from]')?.dataset.from);
@@ -128,6 +169,69 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     setEditing({ from: block.from, to: block.to, caret: { x: start.x, y: start.y + moved } });
   };
 
+  // Callouts: right-click menu and the 🎨 button (PRD P-14).
+  const [menu, setMenu] = useState<(BlockMenuState & { range: [number, number]; target?: RenderedBlock }) | null>(
+    null,
+  );
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const openMenu = (x: number, y: number, selected: RenderedBlock[], target?: RenderedBlock) => {
+    const group = selected.length > 1 ? selected : target ? [target] : [];
+    const callout = target ? parseCalloutSource(text.slice(target.from, target.to)) : null;
+    setMenu({
+      x,
+      y,
+      wrapCount: selected.length,
+      single: !!target && !callout,
+      callout: !!callout,
+      color: callout ? calloutColor(callout.type, callout.color) : undefined,
+      range: group.length ? [group[0].from, group[group.length - 1].to] : [0, 0],
+      target,
+    });
+  };
+  /** Editable blocks touched by the text selection, in document order. */
+  const selectedBlocks = () => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount || !articleRef.current) return [];
+    const range = sel.getRangeAt(0);
+    if (!articleRef.current.contains(range.commonAncestorContainer)) return [];
+    const froms = [...articleRef.current.querySelectorAll<HTMLElement>('[data-block][data-from]')]
+      .filter((el) => range.intersectsNode(el))
+      .map((el) => Number(el.dataset.from));
+    return blocks.filter((b) => froms.includes(b.from));
+  };
+  const onContextMenu = (e: React.MouseEvent) => {
+    if (editing || (e.target as Element).closest('a[href], .preview-block.editing')) return;
+    const el = (e.target as Element).closest<HTMLElement>('[data-block][data-from]');
+    const target = el ? blocks.find((b) => b.from === Number(el.dataset.from)) : undefined;
+    const selected = selectedBlocks();
+    if (!target && selected.length < 2) return;
+    e.preventDefault();
+    openMenu(e.clientX, e.clientY, selected, target);
+  };
+  const replace = (from: number, to: number, insert: string | null) => {
+    if (insert === null || insert === text.slice(from, to)) return;
+    onEdit({ from, to, insert });
+  };
+  const wrap = () => {
+    if (!menu) return;
+    const [from, to] = menu.range;
+    replace(from, to, wrapInCallout(text.slice(from, to)));
+  };
+  const recolor = (color: CalloutColor) => {
+    const t = menu?.target;
+    if (t) replace(t.from, t.to, setCalloutColor(text.slice(t.from, t.to), color));
+  };
+  const unwrap = () => {
+    const t = menu?.target;
+    if (t) replace(t.from, t.to, unwrapCallout(text.slice(t.from, t.to)));
+  };
+  /** "/ " → 콜아웃 in a block being edited: the whole block becomes a callout. */
+  const makeCallout = (save: (initial: string, final: string) => void, markdown: string) => {
+    editorRef.current?.cancel();
+    setEditing(null);
+    if (markdown.trim()) save('', wrapInCallout(markdown.replace(/\s+$/, '')));
+  };
+
   // Copying rendered text puts its markdown on the clipboard (UPDATE_NEEDS round 3, item 6).
   const onCopy = (e: React.ClipboardEvent) => {
     const md = articleRef.current && selectionMarkdown(articleRef.current, text, blocks);
@@ -147,6 +251,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
         onMouseDown={onMouseDown}
         onMouseUp={onMouseUp}
         onCopy={onCopy}
+        onContextMenu={onContextMenu}
       >
         {blocks.length === 0 && !editing && (
           <p
@@ -158,13 +263,22 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
         )}
         {blocks.map((block, i) => {
           if (editing !== null && editing.from === block.from && block.from >= 0) {
+            const { source, callout } = editSource(block);
             return (
-              <div key={`edit-${block.from}`} data-block data-from={block.from} className="preview-block editing">
+              <div
+                key={`edit-${block.from}`}
+                data-block
+                data-from={block.from}
+                className={`preview-block editing${callout ? ' callout-editing' : ''}`}
+                data-color={callout ? calloutColor(callout.type, callout.color) : undefined}
+                data-icon={callout ? calloutIcon(callout.type) : undefined}
+              >
                 <BlockEditor
-                  source={text.slice(block.from, block.to)}
+                  source={source}
                   caret={editing.caret}
-                  onCommit={commit(block.from, block.to)}
+                  onCommit={(initial, final) => saveEdit(block, initial, final)}
                   onRequestClose={() => setEditing(null)}
+                  onMakeCallout={(md) => makeCallout((i, f) => saveEdit(block, i, f), md)}
                   handle={editorRef}
                 />
               </div>
@@ -174,7 +288,8 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
           const heading = editable ? fold?.headings.get(block.from) : undefined;
           const hiddenCount = heading ? fold?.hiddenCount.get(block.from) : undefined;
           const folded = hiddenCount !== undefined;
-          const html = heading ? withFoldButton(block.html, folded, headingText(block.html)) : block.html;
+          let html = heading ? withFoldButton(block.html, folded, headingText(block.html)) : block.html;
+          if (editable && isCalloutHtml(html)) html = withColorButton(html);
           return (
             <div
               key={`${i}-${block.from}`}
@@ -189,10 +304,17 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
         })}
         {appending && (
           <div data-block className="preview-block editing">
-            <BlockEditor source="" onCommit={appendCommit} onRequestClose={() => setEditing(null)} handle={editorRef} />
+            <BlockEditor
+              source=""
+              onCommit={appendCommit}
+              onRequestClose={() => setEditing(null)}
+              onMakeCallout={(md) => makeCallout(appendCommit, md)}
+              handle={editorRef}
+            />
           </div>
         )}
       </article>
+      {menu && <BlockMenu menu={menu} onWrap={wrap} onColor={recolor} onUnwrap={unwrap} onClose={closeMenu} />}
       {appendable && blocks.length > 0 && !editing && (
         <button className="preview-append" onClick={() => setEditing({ from: text.length, to: text.length })}>
           + 끝에 블록 추가

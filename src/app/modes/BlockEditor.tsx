@@ -10,6 +10,8 @@ import { formatMenuPlugin } from './formatMenu';
 export interface BlockEditorHandle {
   /** Ends editing now and reports the result (no-op if already reported). */
   commit(): void;
+  /** Ends editing without reporting anything (the parent saves the content itself). */
+  cancel(): void;
 }
 
 interface BlockEditorProps {
@@ -21,6 +23,8 @@ interface BlockEditorProps {
   onCommit: (initial: string, final: string) => void;
   /** The user asked to stop editing (Esc, Ctrl+Enter, click outside). */
   onRequestClose: () => void;
+  /** "/ " menu → 콜아웃: the block's current markdown, to be made a callout (PRD P-14). */
+  onMakeCallout?: (markdown: string) => void;
   handle: Ref<BlockEditorHandle>;
 }
 
@@ -28,17 +32,19 @@ interface BlockEditorProps {
  * WYSIWYG editor (Milkdown Crepe) for one preview block (PRD P-2 ~ P-6):
  * `/` slash menu, markdown shortcuts while typing, floating format toolbar.
  */
-export function BlockEditor({ source, caret, onCommit, onRequestClose, handle }: BlockEditorProps) {
+export function BlockEditor({ source, caret, onCommit, onRequestClose, onMakeCallout, handle }: BlockEditorProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const crepeRef = useRef<Crepe | null>(null);
   const initialRef = useRef<string | null>(null);
   const doneRef = useRef(false);
   const onCommitRef = useRef(onCommit);
   const onCloseRef = useRef(onRequestClose);
+  const onCalloutRef = useRef(onMakeCallout);
   useEffect(() => {
     onCommitRef.current = onCommit;
     onCloseRef.current = onRequestClose;
-  }, [onCommit, onRequestClose]);
+    onCalloutRef.current = onMakeCallout;
+  }, [onCommit, onRequestClose, onMakeCallout]);
 
   const commit = () => {
     if (doneRef.current || initialRef.current === null || !crepeRef.current) return;
@@ -49,7 +55,16 @@ export function BlockEditor({ source, caret, onCommit, onRequestClose, handle }:
   useEffect(() => {
     commitRef.current = commit;
   });
-  useImperativeHandle(handle, () => ({ commit: () => commitRef.current() }), []);
+  useImperativeHandle(
+    handle,
+    () => ({
+      commit: () => commitRef.current(),
+      cancel: () => {
+        doneRef.current = true;
+      },
+    }),
+    [],
+  );
 
   useEffect(() => {
     let crepe: Crepe | null = null;
@@ -72,7 +87,14 @@ export function BlockEditor({ source, caret, onCommit, onRequestClose, handle }:
       crepe.editor.config((ctx) =>
         ctx.update(remarkStringifyOptionsCtx, (prev) => ({ ...prev, ...detectStyle(source) })),
       );
-      crepe.editor.use($prose(() => formatMenuPlugin()));
+      const calloutItem = {
+        label: '콜아웃 (블록 전체)',
+        apply: () => {
+          const md = crepeRef.current?.getMarkdown();
+          if (md !== undefined) onCalloutRef.current?.(md);
+        },
+      };
+      crepe.editor.use($prose(() => formatMenuPlugin(onCalloutRef.current ? [calloutItem] : [])));
       crepeRef.current = crepe;
       const created = crepe;
       void created.create().then(() => {
