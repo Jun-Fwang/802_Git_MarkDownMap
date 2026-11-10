@@ -1,5 +1,6 @@
 import { useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { blockEdit, renderBlocks } from '../../core/markdown/blocks';
+import type { FoldState } from '../../core/outline/fold';
 import type { Range } from '../../core/outline/outline';
 import type { TextEdit } from '../../core/treeOps/treeOps';
 import { openExternal } from '../platform';
@@ -20,18 +21,34 @@ interface BlockListProps {
   handle: Ref<EditFlushHandle>;
   /** Offer "add a block at the end" (whole-document preview only). */
   appendable?: boolean;
+  /** Headings can be folded (whole-document preview only, PRD P-13). */
+  fold?: FoldState;
+  onToggleFold?: (key: string) => void;
 }
+
+/** Puts the fold button inside a heading's element (the block's html is a single `<hN>`). */
+function withFoldButton(html: string, folded: boolean, title: string) {
+  const label = folded ? `${title} 펼치기` : `${title} 접기`;
+  const button = `<button type="button" class="fold-toggle" aria-expanded="${!folded}" aria-label="${escapeAttr(label)}" title="${folded ? '펼치기' : '접기'}"></button>`;
+  return html.replace(/^<h[1-6][^>]*>/, (open) => open + button);
+}
+
+const escapeAttr = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /**
  * Rendered markdown blocks; click one to edit just that block where it was clicked (PRD P-2).
  * The rest of the file is never re-serialized, so untouched text stays exactly
  * as written (P-9). Used by the Preview mode and the mind-map cards (M-9).
  */
-export function BlockList({ text, range, onEdit, handle, appendable = false }: BlockListProps) {
+export function BlockList({ text, range, onEdit, handle, appendable = false, fold, onToggleFold }: BlockListProps) {
   const allBlocks = useMemo(() => renderBlocks(text), [text]);
   const blocks = useMemo(
-    () => (range ? allBlocks.filter((b) => b.from >= range[0] && b.to <= range[1]) : allBlocks),
-    [allBlocks, range],
+    () =>
+      allBlocks.filter(
+        (b) => (!range || (b.from >= range[0] && b.to <= range[1])) && !(b.from >= 0 && fold?.hidden.has(b.from)),
+      ),
+    [allBlocks, range, fold],
   );
   /** Block being edited; `caret`: the screen point that was clicked (the caret goes there). */
   const [editing, setEditing] = useState<{ from: number; to: number; caret?: { x: number; y: number } } | null>(null);
@@ -66,6 +83,13 @@ export function BlockList({ text, range, onEdit, handle, appendable = false }: B
 
   // Links open in the system browser; never navigate the app window.
   const onClick = (e: React.MouseEvent) => {
+    const toggle = (e.target as Element).closest<HTMLElement>('.fold-toggle');
+    if (toggle) {
+      const from = Number(toggle.closest<HTMLElement>('[data-from]')?.dataset.from);
+      const heading = fold?.headings.get(from);
+      if (heading) onToggleFold?.(heading.key);
+      return;
+    }
     const link = (e.target as Element).closest('a[href]');
     if (!link) return;
     e.preventDefault();
@@ -147,14 +171,19 @@ export function BlockList({ text, range, onEdit, handle, appendable = false }: B
             );
           }
           const editable = block.from >= 0;
+          const heading = editable ? fold?.headings.get(block.from) : undefined;
+          const hiddenCount = heading ? fold?.hiddenCount.get(block.from) : undefined;
+          const folded = hiddenCount !== undefined;
+          const html = heading ? withFoldButton(block.html, folded, headingText(block.html)) : block.html;
           return (
             <div
               key={`${i}-${block.from}`}
               data-block
               data-from={editable ? block.from : undefined}
-              className={`preview-block${editable ? ' editable' : ''}`}
+              data-folded={folded ? hiddenCount : undefined}
+              className={`preview-block${editable ? ' editable' : ''}${heading ? ' foldable' : ''}`}
               title={editable ? '클릭해서 편집' : undefined}
-              dangerouslySetInnerHTML={{ __html: block.html }}
+              dangerouslySetInnerHTML={{ __html: html }}
             />
           );
         })}
@@ -171,4 +200,16 @@ export function BlockList({ text, range, onEdit, handle, appendable = false }: B
       )}
     </>
   );
+}
+
+/** Plain text of a heading's html (for the fold button's label). */
+function headingText(html: string) {
+  return html
+    .replace(/<[^>]*>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+    .trim();
 }

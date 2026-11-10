@@ -263,4 +263,6 @@ interface OutlineNode {
 14. ✅ UPDATE_NEEDS 3차 PR B (파일 탭, PRD C-11): `Workspace`가 문서 하나 대신 탭 목록(`docs`) + 활성 탭을 가짐. 탭마다 CodeMirror를 계속 띄워 두어(안 보이는 탭은 숨김) 실행 취소 기록 유지, 위치·마인드맵 상태는 탭 id별 Map. Preview/MindMap은 활성 탭만 그리고, 편집은 그 뷰가 속한 탭의 편집기로 보냄(탭을 바꾸는 순간 끝난 블록 편집도 원래 파일로). `TabBar`: 끌어서 순서 바꾸기는 포인터 이벤트(데스크톱 앱은 파일 끌어다 놓기 때문에 HTML5 드래그가 꺼짐). 세션은 `markdownmap.openFiles`에 저장. E2E `tabs` 5개, 기존 테스트는 활성 탭 편집기를 보도록(`data-active`) 수정
 15. ✅ UPDATE_NEEDS 3차 PR C (화면 분할, PRD C-12): 상태를 화면(pane, 최대 2) 단위로 — 화면마다 탭 목록·활성 탭·모드, 문서는 공유. 모드와 `Ctrl+1/2/3`·`Ctrl+Shift+V`는 App → Workspace(선택된 화면). 문서마다 원본 CodeMirror 하나를 화면들 위 공용 층(`.editor-layer`)에 두고 그 문서를 Editor 모드로 보는 첫 화면 위치에 배치(화면을 오가도 다시 만들지 않아 실행 취소 기록 유지). 같은 문서를 다른 화면도 Editor로 보면 `MirrorEditor`: 입력은 원본으로(`applyChanges`, 원본 기록에 쌓임), 원본 변경은 거울로(`attachMirror`, `synced` 표시로 되돌려 보내지 않음), 실행 취소는 원본 기록. 편집기 손잡이 객체가 바뀌면 거울이 다시 만들어지므로 ref 콜백을 문서별로 고정. 세션 형식 `{panes, focus, ratio}`(이전 형식도 읽음). E2E `split-view` 5개
 16. ✅ v0.1.3 릴리스: 3차 변경(Preview 클릭 편집, 파일 탭, 화면 분할 등)을 GitHub Releases에 올림
-17. ⏳ 남은 것: 자유 배치(M-15) 결정, 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0)
+17. ✅ 4차 PR D (Preview 제목 접기, PRD P-13): `core/outline/fold.ts`(접을 수 있는 제목 = 루트가 아닌 heading 노드, 숨길 블록 = 그 노드의 sectionRange 안 블록, `unfoldAt`, `foldToLevel`). 접힘은 문서별 `MindMapViewState.collapsed`(마인드맵과 같은 안정 키)를 그대로 쓰고, `listeners`로 같은 문서를 보는 다른 화면(마인드맵·Preview)에 알림. 접기 버튼은 제목 html 안에 넣어 블록 구조(`.preview-block > :first-child` 등)를 유지. E2E `preview-fold` 4개
+18. ⏳ 4차 PR E: 콜아웃 블록(`> [!note|색] 제목`, Obsidian 방식) + 배경색
+19. ⏳ 남은 것: 자유 배치(M-15) 결정, 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0)

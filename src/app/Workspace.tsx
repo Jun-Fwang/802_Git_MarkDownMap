@@ -907,10 +907,12 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
                         <PreviewView
                           key={`preview:${paneDoc.id}`}
                           text={paneDoc.text}
+                          fileName={stripExt(docName(paneDoc))}
                           onEdit={(edit) => applyEditTo(paneDoc.id, edit)}
                           getInitialAnchor={getInitialAnchor(pane.id, paneDoc.id)}
                           onAnchorChange={onAnchorChange(pane.id, paneDoc.id)}
                           handle={modeHandleFor(pane.id)}
+                          viewState={mindMapState(paneDoc.id)}
                         />
                       )}
                       {pane.mode === 'mindmap' && (
