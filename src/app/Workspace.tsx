@@ -7,8 +7,8 @@ import { useSidebarWidth } from './explorer/sidebarWidth';
 import { isTextInput } from './dom';
 import { THEME_LABEL, type ThemePref } from './theme';
 import { Icon } from './Icon';
-import { TabBar } from './TabBar';
-import { EditorView, type EditorHandle } from './modes/EditorView';
+import { TabBar, type TabDrag } from './TabBar';
+import { EditorView, MirrorEditor, type EditorHandle } from './modes/EditorView';
 import { MindMapView } from './modes/MindMapView';
 import { newMindMapViewState, type MindMapViewState } from './modes/mindMapViewState';
 import type { EditFlushHandle } from './modes/BlockList';
@@ -18,10 +18,11 @@ import type { TextEdit } from '../core/treeOps/treeOps';
 import { confirmDiscard, guardWindowClose, listenFileDrop, setWindowTitle } from './platform';
 
 /**
- * An open document (one tab). `text` is the single source of truth that every mode
+ * An open document. `text` is the single source of truth that every view of it
  * shows. `path` is null for a new, never-saved document (`untitled` is its name);
- * `id` is fixed for the tab's life (Save As keeps it), so its views and undo history
- * are kept until the tab is closed.
+ * `id` is fixed while the document is open (Save As keeps it), so its editor and
+ * undo history live until its last tab is closed. One document can have a tab on
+ * both sides of a split view.
  */
 type Doc = { id: number; path: string | null; untitled?: string } & (
   | { status: 'loading' }
@@ -29,11 +30,27 @@ type Doc = { id: number; path: string | null; untitled?: string } & (
   | { status: 'ok'; text: string; savedText: string; saveError?: string }
 );
 
+/** One side of the window (PRD C-11, C-12): its tabs, the one shown, and its mode. */
+interface Pane {
+  id: number;
+  tabs: number[];
+  active: number | null;
+  mode: Mode;
+}
+
+/** At most two sides, left and right. */
+const MAX_PANES = 2;
+/** Height of a tab bar (CSS .tabbar): the editors are laid out below it. */
+const TABBAR_HEIGHT = 33;
+/** Width of the divider between the two sides (CSS .pane-divider). */
+const DIVIDER = 4;
+
 const UNTITLED = '제목 없음.md';
 
 const LAST_FOLDER_KEY = 'markdownmap.lastFolder';
 const LAST_FILE_KEY = 'markdownmap.lastFile';
-/** Open tabs and the active one: {"files": [...paths], "active": path | null}. */
+const MODE_KEY = 'markdownmap.mode';
+/** Open tabs per side: {"panes": [{"files": [...], "active": path, "mode": "editor"}], "focus": 0, "ratio": 0.5}. */
 const OPEN_FILES_KEY = 'markdownmap.openFiles';
 const remember = (key: string, value: string) => {
   try {
@@ -60,10 +77,12 @@ const parentDir = (path: string) => path.replace(/[\\/][^\\/]*$/, '') || null;
 
 const docName = (d: Doc) => (d.path ? baseName(d.path) : (d.untitled ?? UNTITLED));
 const isDirty = (d: Doc) => d.status === 'ok' && d.text !== d.savedText;
+const isMode = (raw: unknown): raw is Mode => MODES.some((m) => m.id === raw);
+const paneKey = (paneId: number, docId: number) => `${paneId}:${docId}`;
 
-/** Puts `item` right after the tab `afterId` (at the end when there is none). */
-function insertAfter(list: Doc[], afterId: number | null, item: Doc): Doc[] {
-  const i = list.findIndex((d) => d.id === afterId);
+/** Puts `item` right after `after` (at the end when it is not in the list). */
+function insertAfter(list: number[], after: number | null, item: number): number[] {
+  const i = after === null ? -1 : list.indexOf(after);
   return i < 0 ? [...list, item] : [...list.slice(0, i + 1), item, ...list.slice(i + 1)];
 }
 
@@ -75,20 +94,43 @@ function move<T>(list: T[], from: number, to: number): T[] {
   return next;
 }
 
-/** The saved tab session; an older version only remembered the last file. */
-function readSession(raw: string | null, lastFile: string | null): { files: string[]; active: string | null } {
+interface SavedPane {
+  files: string[];
+  active: string | null;
+  mode: Mode | null;
+}
+
+/** The saved tab session; older versions saved one list of tabs, or only the last file. */
+function readSession(
+  raw: string | null,
+  lastFile: string | null,
+): { panes: SavedPane[]; focus: number; ratio: number } {
+  const strings = (v: unknown) => (Array.isArray(v) ? v.filter((f): f is string => typeof f === 'string') : []);
   try {
-    const parsed = JSON.parse(raw ?? '') as { files?: unknown; active?: unknown };
-    const files = Array.isArray(parsed.files) ? parsed.files.filter((f): f is string => typeof f === 'string') : [];
-    return { files, active: typeof parsed.active === 'string' ? parsed.active : null };
+    const parsed = JSON.parse(raw ?? '') as Record<string, unknown>;
+    const ratio = typeof parsed.ratio === 'number' ? Math.min(0.8, Math.max(0.2, parsed.ratio)) : 0.5;
+    if (Array.isArray(parsed.panes)) {
+      const panes = (parsed.panes as Record<string, unknown>[]).slice(0, MAX_PANES).map((p) => ({
+        files: strings(p.files),
+        active: typeof p.active === 'string' ? p.active : null,
+        mode: isMode(p.mode) ? p.mode : null,
+      }));
+      const focus = typeof parsed.focus === 'number' ? parsed.focus : 0;
+      return { panes, focus, ratio };
+    }
+    const active = typeof parsed.active === 'string' ? parsed.active : null;
+    return { panes: [{ files: strings(parsed.files), active, mode: null }], focus: 0, ratio };
   } catch {
-    return { files: lastFile ? [lastFile] : [], active: lastFile };
+    return { panes: [{ files: lastFile ? [lastFile] : [], active: lastFile, mode: null }], focus: 0, ratio: 0.5 };
   }
 }
 
+const readMode = (): Mode => {
+  const raw = recall(MODE_KEY);
+  return isMode(raw) ? raw : 'editor';
+};
+
 interface WorkspaceProps {
-  mode: Mode;
-  onModeChange: (mode: Mode) => void;
   explorerVisible: boolean;
   onToggleExplorer: () => void;
   theme: ThemePref;
@@ -96,108 +138,173 @@ interface WorkspaceProps {
   dark: boolean;
 }
 
-export function Workspace({
-  mode,
-  onModeChange,
-  explorerVisible,
-  onToggleExplorer,
-  theme,
-  onCycleTheme,
-  dark,
-}: WorkspaceProps) {
+export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleTheme, dark }: WorkspaceProps) {
   const [rootPath, setRootPath] = useState<string | null>(null);
-  /** Open documents in tab order (PRD C-11). */
   const [docs, setDocs] = useState<Doc[]>([]);
-  const [activeId, setActiveId] = useState<number | null>(null);
-  const doc = docs.find((d) => d.id === activeId) ?? null;
+  const [panes, setPanes] = useState<Pane[]>(() => [{ id: 1, tabs: [], active: null, mode: readMode() }]);
+  /** The side the user worked in last: shortcuts, the toolbar and the title follow it. */
+  const [focusId, setFocusId] = useState(1);
+  /** Left side's share of the width when split. */
+  const [ratio, setRatio] = useState(0.5);
   const nextDocId = useRef(1);
+  const nextPaneId = useRef(2);
   const untitledCount = useRef(0);
   const [explorerVersion, setExplorerVersion] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useSidebarWidth();
 
+  const focused = panes.find((p) => p.id === focusId) ?? panes[0];
+  const mode = focused.mode;
+  const docById = (id: number | null) => (id === null ? null : (docs.find((d) => d.id === id) ?? null));
+  const doc = docById(focused.active);
   const dirty = doc ? isDirty(doc) : false;
   const fileName = doc ? docName(doc) : null;
 
-  // Every open document has its own editor, kept mounted so each keeps its undo
-  // history; the preview / mind map show the active one and may hold an unfinished edit.
-  const editorHandles = useRef(new Map<number, EditorHandle>());
-  const modeHandle = useRef<EditFlushHandle>(null);
-  /** Per document: source offset the user is looking at, kept across mode and tab switches (PRD C-3). */
-  const anchors = useRef(new Map<number, number>());
-  /** Per document: mind-map collapsed nodes / preview panels (kept across mode and tab switches). */
-  const mindMapStates = useRef(new Map<number, MindMapViewState>());
+  // Latest state for imperative actions (several updates in one go, async file reads).
   const docsRef = useRef(docs);
-  const activeRef = useRef(activeId);
-  const modeRef = useRef(mode);
+  const panesRef = useRef(panes);
+  const focusRef = useRef(focusId);
   useEffect(() => {
     docsRef.current = docs;
-    activeRef.current = activeId;
-    modeRef.current = mode;
+    panesRef.current = panes;
+    focusRef.current = focusId;
   });
+  const updateDocs = (next: Doc[]) => {
+    docsRef.current = next;
+    setDocs(next);
+  };
+  const updatePanes = (next: Pane[]) => {
+    panesRef.current = next;
+    setPanes(next);
+  };
+  const updateFocus = (id: number) => {
+    focusRef.current = id;
+    setFocusId(id);
+  };
+  const focusedPane = () => panesRef.current.find((p) => p.id === focusRef.current) ?? panesRef.current[0];
 
-  const editorOf = useCallback((id: number | null) => (id === null ? undefined : editorHandles.current.get(id)), []);
+  // Every open document has one editor (its text and undo history), kept mounted and
+  // laid out over the side that shows it; the other side gets a mirror of it (C-12).
+  const editors = useRef(new Map<number, EditorHandle>());
+  const mirrors = useRef(new Map<string, EditorHandle>());
+  /** Per side: an unfinished preview / mind-map edit. */
+  const modeHandles = useRef(new Map<number, EditFlushHandle>());
+  /** Per side and document: the source offset being read, kept across mode and tab switches (C-3). */
+  const anchors = useRef(new Map<string, number>());
+  /** Per document: mind-map collapsed nodes / preview panels. */
+  const mindMapStates = useRef(new Map<number, MindMapViewState>());
+  // Ref callbacks that keep their identity: a new one would make the editor hand out a
+  // new handle object, and a mirror holding the old one would be built again.
+  const editorRefs = useRef(new Map<number, (h: EditorHandle | null) => void>());
+  const editorRefFor = (docId: number) => {
+    let fn = editorRefs.current.get(docId);
+    if (!fn) {
+      fn = (h) => {
+        if (h) editors.current.set(docId, h);
+        else editors.current.delete(docId);
+      };
+      editorRefs.current.set(docId, fn);
+    }
+    return fn;
+  };
+  const mirrorRefs = useRef(new Map<string, (h: EditorHandle | null) => void>());
+  const mirrorRefFor = (key: string) => {
+    let fn = mirrorRefs.current.get(key);
+    if (!fn) {
+      fn = (h) => {
+        if (h) mirrors.current.set(key, h);
+        else mirrors.current.delete(key);
+      };
+      mirrorRefs.current.set(key, fn);
+    }
+    return fn;
+  };
+
+  /** The side whose area the document's own editor covers: the first side showing it in Editor mode. */
+  const ownerOf = (docId: number, list: Pane[]) =>
+    list.find((p) => p.mode === 'editor' && p.active === docId)?.id ?? null;
+  /** The editor a side shows now (its document's editor, or a mirror of it). */
+  const shownEditor = (pane: Pane, list: Pane[]) => {
+    if (pane.mode !== 'editor' || pane.active === null) return undefined;
+    return ownerOf(pane.active, list) === pane.id
+      ? editors.current.get(pane.active)
+      : mirrors.current.get(paneKey(pane.id, pane.active));
+  };
+
   /** Whether a document differs from the file (the editor may be ahead of the reported text). */
   const hasUnsaved = useCallback(
-    (d: Doc) => d.status === 'ok' && (editorHandles.current.get(d.id)?.getText() ?? d.text) !== d.savedText,
+    (d: Doc) => d.status === 'ok' && (editors.current.get(d.id)?.getText() ?? d.text) !== d.savedText,
     [],
   );
-  /** Ends an in-progress preview / mind-map edit (it belongs to the active document). */
-  const flushModeEdit = useCallback(() => modeHandle.current?.flush(), []);
+  /** Ends in-progress preview / mind-map edits on every side. */
+  const flushModeEdits = useCallback(() => modeHandles.current.forEach((h) => h.flush()), []);
 
   useEffect(
     () =>
       guardWindowClose(
         () => {
-          flushModeEdit();
+          flushModeEdits();
           return docsRef.current.some(hasUnsaved);
         },
         () => docsRef.current.filter(hasUnsaved).map(docName).join("', '"),
       ),
-    [flushModeEdit, hasUnsaved],
+    [flushModeEdits, hasUnsaved],
   );
 
-  /** Shows another tab, keeping where the current one was being read. */
-  const activate = useCallback(
-    (id: number) => {
-      const current = activeRef.current;
-      if (id === current) return;
-      flushModeEdit();
-      const editor = editorOf(current);
-      // A large document's last keystrokes may not be reported yet.
-      editor?.flushChange();
-      if (current !== null && modeRef.current === 'editor' && editor) anchors.current.set(current, editor.getAnchor());
-      activeRef.current = id;
-      setActiveId(id);
-    },
-    [flushModeEdit, editorOf],
-  );
+  /** Before a side shows something else: finish its edit and remember where it was being read. */
+  const leave = (pane: Pane) => {
+    if (pane.active === null) return;
+    modeHandles.current.get(pane.id)?.flush();
+    const editor = shownEditor(pane, panesRef.current);
+    // A large document's last keystrokes may not be reported yet; other views need them.
+    editors.current.get(pane.active)?.flushChange();
+    if (editor) anchors.current.set(paneKey(pane.id, pane.active), editor.getAnchor());
+  };
 
-  // Keep the reading position when switching modes.
-  const prevMode = useRef(mode);
+  const setPane = (id: number, change: Partial<Pane>) =>
+    updatePanes(panesRef.current.map((p) => (p.id === id ? { ...p, ...change } : p)));
+
+  /** Shows a tab on a side and makes that side the focused one. */
+  const activateTab = (paneId: number, docId: number) => {
+    const pane = panesRef.current.find((p) => p.id === paneId);
+    if (!pane) return;
+    if (pane.active !== docId) {
+      leave(pane);
+      setPane(paneId, { active: docId });
+    }
+    updateFocus(paneId);
+  };
+
+  /** Ctrl+1/2/3, Ctrl+Shift+V, the toolbar: the focused side's mode (C-2). */
+  const changeMode = (next: Mode) => {
+    const pane = focusedPane();
+    if (pane.mode === next) return;
+    leave(pane);
+    setPane(pane.id, { mode: next });
+    remember(MODE_KEY, next);
+  };
+
+  // A side that starts showing the document's own editor again (back to Editor mode, or
+  // the other side stopped showing it) scrolls it to where that side was reading.
+  const shownBy = useRef(new Map<number, string>());
   useLayoutEffect(() => {
-    const prev = prevMode.current;
-    prevMode.current = mode;
-    if (prev === mode) return;
-    const id = activeRef.current;
-    const editor = editorOf(id);
-    // The other views need the editor's last keystrokes.
-    editor?.flushChange();
-    if (id === null || !editor) return;
-    if (prev === 'editor') anchors.current.set(id, editor.getAnchor());
-    if (mode === 'editor') editor.reveal(anchors.current.get(id) ?? 0);
-  }, [mode, editorOf]);
-  // Read by a newly shown view before this component's layout effect has run,
-  // so it asks the editor directly when the editor was the previous mode.
-  const getInitialAnchor = useCallback(() => {
-    const id = activeRef.current;
-    if (id === null) return 0;
-    const saved = anchors.current.get(id) ?? 0;
-    return prevMode.current === 'editor' ? (editorOf(id)?.getAnchor() ?? saved) : saved;
-  }, [editorOf]);
-  const onAnchorChange = useCallback((offset: number) => {
-    if (activeRef.current !== null) anchors.current.set(activeRef.current, offset);
-  }, []);
+    for (const pane of panes) {
+      const was = shownBy.current.get(pane.id);
+      const owner = pane.active !== null && ownerOf(pane.active, panes) === pane.id;
+      const now = owner ? `${pane.active}` : '';
+      shownBy.current.set(pane.id, now);
+      if (!owner || now === was) continue;
+      const anchor = anchors.current.get(paneKey(pane.id, pane.active!));
+      const editor = editors.current.get(pane.active!);
+      editor?.flushChange();
+      if (anchor !== undefined) editor?.reveal(anchor);
+    }
+  }, [panes]);
+
+  const getInitialAnchor = (paneId: number, docId: number) => () => anchors.current.get(paneKey(paneId, docId)) ?? 0;
+  const onAnchorChange = (paneId: number, docId: number) => (offset: number) => {
+    anchors.current.set(paneKey(paneId, docId), offset);
+  };
 
   useEffect(() => {
     setWindowTitle(fileName ? `${fileName}${dirty ? ' *' : ''} — MarkDownMap` : 'MarkDownMap');
@@ -208,70 +315,157 @@ export function Workspace({
     if (picked) setRootPath(picked);
   };
 
-  /** Opens a file in a new tab right of the active one, or shows its tab if it is open already. */
-  const openFile = async (path: string) => {
+  /** The open document for `path`, or a new one being read. */
+  const ensureDoc = (path: string): number => {
     const open = docsRef.current.find((d) => d.path === path);
-    if (open) return activate(open.id);
+    if (open) return open.id;
     const id = nextDocId.current++;
-    const tab: Doc = { id, path, status: 'loading' };
-    docsRef.current = insertAfter(docsRef.current, activeRef.current, tab);
-    setDocs(docsRef.current);
-    activate(id);
-    let loaded: Doc;
-    try {
-      const text = await fileSystem.readTextFile(path);
-      loaded = { id, path, status: 'ok', text, savedText: text };
-    } catch (err) {
-      loaded = { id, path, status: 'error', message: String(err) };
-    }
-    // The tab may have been closed while reading.
-    setDocs((prev) => prev.map((d) => (d.id === id ? loaded : d)));
+    updateDocs([...docsRef.current, { id, path, status: 'loading' }]);
+    void (async () => {
+      let loaded: Doc;
+      try {
+        const text = await fileSystem.readTextFile(path);
+        loaded = { id, path, status: 'ok', text, savedText: text };
+      } catch (err) {
+        loaded = { id, path, status: 'error', message: String(err) };
+      }
+      // The tab may have been closed while reading.
+      updateDocs(docsRef.current.map((d) => (d.id === id ? loaded : d)));
+    })();
+    return id;
   };
+
+  /** Shows a document on a side: its tab if it has one there, else a new tab right of the active one. */
+  const showOn = (paneId: number, docId: number) => {
+    const pane = panesRef.current.find((p) => p.id === paneId);
+    if (!pane) return;
+    if (!pane.tabs.includes(docId)) setPane(paneId, { tabs: insertAfter(pane.tabs, pane.active, docId) });
+    activateTab(paneId, docId);
+  };
+
+  /** Opens a file on the focused side (PRD C-11). */
+  const openFile = async (path: string) => showOn(focusedPane().id, ensureDoc(path));
 
   /** Ctrl+N: an empty, untitled document in a new tab (saved with Save As). */
   const newFile = () => {
     const id = nextDocId.current++;
     const n = ++untitledCount.current;
     const untitled = n === 1 ? UNTITLED : UNTITLED.replace(/\.md$/, ` ${n}.md`);
-    docsRef.current = insertAfter(docsRef.current, activeRef.current, {
-      id,
-      path: null,
-      untitled,
-      status: 'ok',
-      text: '',
-      savedText: '',
-    });
-    setDocs(docsRef.current);
-    activate(id);
-    onModeChange('editor');
+    updateDocs([...docsRef.current, { id, path: null, untitled, status: 'ok', text: '', savedText: '' }]);
+    showOn(focusedPane().id, id);
+    changeMode('editor');
   };
 
-  /** Closes a tab, asking first if it has unsaved changes. */
-  const closeTab = async (id: number) => {
-    if (id === activeRef.current) flushModeEdit();
-    const target = docsRef.current.find((d) => d.id === id);
-    if (!target) return;
-    if (hasUnsaved(target) && !(await confirmDiscard(docName(target)))) return;
-    const list = docsRef.current;
-    const index = list.findIndex((d) => d.id === id);
-    const rest = list.filter((d) => d.id !== id);
-    if (id === activeRef.current) {
-      // Like VS Code: the tab that takes its place (to the right), else the one to the left.
-      const next = rest[Math.min(index, rest.length - 1)] ?? null;
-      activeRef.current = next?.id ?? null;
-      setActiveId(activeRef.current);
+  /** Takes a tab off a side (the side closes when it was its last tab and there is another). */
+  const removeTab = (paneId: number, docId: number) => {
+    const list = panesRef.current;
+    const pane = list.find((p) => p.id === paneId);
+    if (!pane) return;
+    const index = pane.tabs.indexOf(docId);
+    const tabs = pane.tabs.filter((t) => t !== docId);
+    if (pane.active === docId) modeHandles.current.get(paneId)?.flush();
+    if (tabs.length === 0 && list.length > 1) {
+      const rest = list.filter((p) => p.id !== paneId);
+      updatePanes(rest);
+      if (focusRef.current === paneId) updateFocus(rest[0].id);
+      modeHandles.current.delete(paneId);
+      return;
     }
-    docsRef.current = rest;
-    setDocs(rest);
-    anchors.current.delete(id);
-    mindMapStates.current.delete(id);
+    // Like VS Code: the tab that takes its place (to the right), else the one to the left.
+    const active = pane.active === docId ? (tabs[Math.min(index, tabs.length - 1)] ?? null) : pane.active;
+    setPane(paneId, { tabs, active });
+  };
+
+  /** Drops a document that has no tab left anywhere. */
+  const forgetDocIfUnused = (docId: number) => {
+    if (panesRef.current.some((p) => p.tabs.includes(docId))) return;
+    updateDocs(docsRef.current.filter((d) => d.id !== docId));
+    mindMapStates.current.delete(docId);
+    editorRefs.current.delete(docId);
+    for (const key of [...anchors.current.keys()]) if (key.endsWith(`:${docId}`)) anchors.current.delete(key);
+  };
+
+  /** Closes a tab, asking first if this is the document's last tab and it has unsaved changes. */
+  const closeTab = async (paneId: number, docId: number) => {
+    const pane = panesRef.current.find((p) => p.id === paneId);
+    if (pane?.active === docId) modeHandles.current.get(paneId)?.flush();
+    const target = docsRef.current.find((d) => d.id === docId);
+    const elsewhere = panesRef.current.some((p) => p.id !== paneId && p.tabs.includes(docId));
+    if (target && !elsewhere && hasUnsaved(target) && !(await confirmDiscard(docName(target)))) return;
+    removeTab(paneId, docId);
+    forgetDocIfUnused(docId);
+  };
+
+  /** Opens a tab on the other side, splitting the window first when there is one side (C-12). */
+  const split = (paneId: number, docId: number) => {
+    const list = panesRef.current;
+    const from = list.find((p) => p.id === paneId);
+    if (!from) return;
+    const other = list.find((p) => p.id !== paneId);
+    if (other) return showOn(other.id, docId);
+    leave(from);
+    const id = nextPaneId.current++;
+    updatePanes([...list, { id, tabs: [docId], active: docId, mode: from.mode }]);
+    updateFocus(id);
+  };
+
+  /** A tab dragged onto the other side (moves it there) or onto the right edge (splits). */
+  const [splitZone, setSplitZone] = useState(false);
+  const documentRef = useRef<HTMLElement>(null);
+  const dropTarget = (fromPane: number, x: number, y: number): { pane: number; index: number } | 'split' | null => {
+    const inside = (r: DOMRect | undefined, pad = 0) =>
+      !!r && x >= r.left && x <= r.right && y >= r.top - pad && y <= r.bottom + pad;
+    for (const pane of panesRef.current) {
+      if (pane.id === fromPane) continue;
+      const el = documentRef.current?.querySelector<HTMLElement>(`[data-pane="${pane.id}"]`);
+      const bar = el?.querySelector<HTMLElement>('.tabbar');
+      if (bar && inside(bar.getBoundingClientRect(), 8)) {
+        const tabs = [...bar.querySelectorAll<HTMLElement>('[role="tab"]')];
+        const i = tabs.findIndex((t) => {
+          const r = t.getBoundingClientRect();
+          return x < r.left + r.width / 2;
+        });
+        return { pane: pane.id, index: i < 0 ? tabs.length : i };
+      }
+      if (inside(el?.getBoundingClientRect())) return { pane: pane.id, index: pane.tabs.length };
+    }
+    const area = documentRef.current?.getBoundingClientRect();
+    if (area && panesRef.current.length < MAX_PANES && inside(area) && x > area.right - area.width * 0.25) {
+      if (y >= area.top + TABBAR_HEIGHT) return 'split';
+    }
+    return null;
+  };
+  const onTabDragOut = (paneId: number) => (drag: TabDrag | null) => {
+    if (!drag) return setSplitZone(false);
+    const target = dropTarget(paneId, drag.x, drag.y);
+    if (!drag.done) return setSplitZone(target === 'split');
+    setSplitZone(false);
+    if (!target) return;
+    const from = panesRef.current.find((p) => p.id === paneId);
+    if (!from) return;
+    if (target === 'split') {
+      // The dragged tab moves to the new right side (stays too if it was the only one).
+      const keep = from.tabs.length === 1;
+      split(paneId, drag.id);
+      if (!keep) removeTab(paneId, drag.id);
+      return;
+    }
+    const to = panesRef.current.find((p) => p.id === target.pane);
+    if (!to) return;
+    if (!to.tabs.includes(drag.id)) {
+      const tabs = to.tabs.slice();
+      tabs.splice(target.index, 0, drag.id);
+      setPane(to.id, { tabs });
+    }
+    removeTab(paneId, drag.id);
+    activateTab(to.id, drag.id);
   };
 
   const cycleTab = (step: number) => {
-    const list = docsRef.current;
-    if (list.length < 2) return;
-    const index = list.findIndex((d) => d.id === activeRef.current);
-    activate(list[(index + step + list.length) % list.length].id);
+    const pane = focusedPane();
+    if (pane.tabs.length < 2) return;
+    const index = pane.tabs.indexOf(pane.active ?? -1);
+    activateTab(pane.id, pane.tabs[(index + step + pane.tabs.length) % pane.tabs.length]);
   };
 
   /** Ctrl+O: pick a markdown file anywhere on disk. */
@@ -326,11 +520,15 @@ export function Workspace({
 
   const onTextChange = useCallback(
     (id: number, text: string) =>
-      setDocs((prev) => prev.map((d) => (d.id === id && d.status === 'ok' ? { ...d, text, saveError: undefined } : d))),
+      setDocs((prev) => {
+        const next = prev.map((d) => (d.id === id && d.status === 'ok' ? { ...d, text, saveError: undefined } : d));
+        docsRef.current = next;
+        return next;
+      }),
     [],
   );
-  /** An edit from the preview / mind map of document `id` (which may no longer be the active one). */
-  const applyEditTo = useCallback((id: number, edit: TextEdit) => editorOf(id)?.applyEdit(edit), [editorOf]);
+  /** An edit from a preview / mind map of document `id`. */
+  const applyEditTo = useCallback((id: number, edit: TextEdit) => editors.current.get(id)?.applyEdit(edit), []);
 
   /** Writes a document to `target` (its own path, or a new one for Save As). */
   const writeTo = useCallback(async (id: number, target: string, text: string) => {
@@ -348,79 +546,120 @@ export function Workspace({
 
   /** Ctrl+Shift+S (and Ctrl+S on an untitled document). */
   const saveAs = useCallback(async () => {
-    flushModeEdit();
+    flushModeEdits();
     if (doc?.status !== 'ok') return;
-    const text = editorOf(doc.id)?.getText() ?? doc.text;
+    const text = editors.current.get(doc.id)?.getText() ?? doc.text;
     let target = await fileSystem.pickSavePath(docName(doc), doc.path ? parentDir(doc.path) : rootPath);
     if (!target) return;
     if (!/\.(md|markdown)$/i.test(target)) target += '.md';
     if (await writeTo(doc.id, target, text)) setExplorerVersion((v) => v + 1);
-  }, [doc, rootPath, writeTo, flushModeEdit, editorOf]);
+  }, [doc, rootPath, writeTo, flushModeEdits]);
 
   const save = useCallback(async () => {
-    flushModeEdit();
+    flushModeEdits();
     if (doc?.status !== 'ok') return;
     if (!doc.path) return saveAs();
-    const text = editorOf(doc.id)?.getText() ?? doc.text;
+    const text = editors.current.get(doc.id)?.getText() ?? doc.text;
     if (text === doc.savedText) return;
     await writeTo(doc.id, doc.path, text);
-  }, [doc, saveAs, writeTo, flushModeEdit, editorOf]);
+  }, [doc, saveAs, writeTo, flushModeEdits]);
 
-  // ----- reopen the last folder and the open tabs on start (PRD C-7, C-11) -----
+  // ----- reopen the last folder and the open tabs on start (PRD C-7, C-11, C-12) -----
   useEffect(() => {
     if (rootPath) remember(LAST_FOLDER_KEY, rootPath);
   }, [rootPath]);
   const [restored, setRestored] = useState(false);
-  const activePath = doc?.path ?? null;
+  const pathOf = (id: number | null) => docById(id)?.path ?? null;
   const session = JSON.stringify({
-    files: docs.flatMap((d) => (d.path && d.status !== 'error' ? [d.path] : [])),
-    active: activePath,
+    panes: panes.map((p) => ({
+      files: p.tabs.flatMap((t) => {
+        const d = docById(t);
+        return d?.path && d.status !== 'error' ? [d.path] : [];
+      }),
+      active: pathOf(p.active),
+      mode: p.mode,
+    })),
+    focus: Math.max(0, panes.indexOf(focused)),
+    ratio,
   });
+  const activePath = doc?.path ?? null;
   useEffect(() => {
     if (!restored) return; // keep the saved session until it has been read
     remember(OPEN_FILES_KEY, session);
     if (activePath) remember(LAST_FILE_KEY, activePath);
   }, [restored, session, activePath]);
-  const activateRef = useRef(activate);
+
+  // Keyboard handlers and the start-up restore read the latest actions through a ref.
+  const actions = useRef({ newFile, openFileDialog, closeTab, cycleTab, split, changeMode, save, saveAs, restore });
   useEffect(() => {
-    activateRef.current = activate;
+    actions.current = { newFile, openFileDialog, closeTab, cycleTab, split, changeMode, save, saveAs, restore };
   });
-  useEffect(() => {
+  async function restore() {
     const folder = recall(LAST_FOLDER_KEY);
     const saved = readSession(recall(OPEN_FILES_KEY), recall(LAST_FILE_KEY));
-    void (async () => {
-      // Access granted in an earlier session is restored by the app shell; anything that
-      // moved or is no longer allowed is skipped quietly.
-      if (folder) {
-        try {
-          if (await fileSystem.isDirectory(folder)) setRootPath((current) => current ?? folder);
-        } catch {
-          forget(LAST_FOLDER_KEY);
-        }
+    // Access granted in an earlier session is restored by the app shell; anything that
+    // moved or is no longer allowed is skipped quietly.
+    if (folder) {
+      try {
+        if (await fileSystem.isDirectory(folder)) setRootPath((current) => current ?? folder);
+      } catch {
+        forget(LAST_FOLDER_KEY);
       }
-      for (const file of saved.files) {
+    }
+    setRatio(saved.ratio);
+    const ids: number[] = [];
+    for (const [i, sp] of saved.panes.entries()) {
+      let paneId = panesRef.current[0].id;
+      if (i > 0) {
+        paneId = nextPaneId.current++;
+        updatePanes([...panesRef.current, { id: paneId, tabs: [], active: null, mode: sp.mode ?? 'editor' }]);
+      } else if (sp.mode) {
+        setPane(paneId, { mode: sp.mode });
+      }
+      ids.push(paneId);
+      for (const file of sp.files) {
         try {
-          if (!(await fileSystem.isDirectory(file))) await openFileRef.current(file);
+          if (!(await fileSystem.isDirectory(file))) showOn(paneId, ensureDoc(file));
         } catch {
           // moved, deleted or no longer allowed
         }
       }
-      const active = docsRef.current.find((d) => d.path === saved.active);
-      if (active) activateRef.current(active.id);
-      setRestored(true);
-    })();
+      const active = docsRef.current.find((d) => d.path === sp.active);
+      const pane = panesRef.current.find((p) => p.id === paneId);
+      if (active && pane?.tabs.includes(active.id)) activateTab(paneId, active.id);
+    }
+    // A right side whose files are all gone closes.
+    const rest = panesRef.current.filter((p, i) => i === 0 || p.tabs.length > 0);
+    if (rest.length !== panesRef.current.length) updatePanes(rest);
+    updateFocus((rest.find((p) => p.id === ids[saved.focus]) ?? rest[0]).id);
+    setRestored(true);
+  }
+  useEffect(() => {
+    void actions.current.restore();
   }, []);
 
-  const newFileRef = useRef(newFile);
-  const openFileDialogRef = useRef(openFileDialog);
-  const closeTabRef = useRef(closeTab);
-  const cycleTabRef = useRef(cycleTab);
+  // Ctrl+1/2/3: the focused side's mode (PRD C-2); Ctrl+Shift+V: its next mode. Taken in
+  // the capture phase, before an editor reads Ctrl+Shift+V as "paste as plain text".
   useEffect(() => {
-    newFileRef.current = newFile;
-    openFileDialogRef.current = openFileDialog;
-    closeTabRef.current = closeTab;
-    cycleTabRef.current = cycleTab;
-  });
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (e.shiftKey && key === 'v') {
+        e.preventDefault();
+        e.stopPropagation();
+        const current = (panesRef.current.find((p) => p.id === focusRef.current) ?? panesRef.current[0]).mode;
+        actions.current.changeMode(MODES[(MODES.findIndex((m) => m.id === current) + 1) % MODES.length].id);
+        return;
+      }
+      const target = !e.shiftKey && MODES.find((m) => m.key === key);
+      if (target) {
+        e.preventDefault();
+        actions.current.changeMode(target.id);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
 
   // Ctrl+S saves from any mode. Outside the Editor, Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) use the
   // editor's history too, so there is one undo history for every mode (PRD C-5).
@@ -428,44 +667,73 @@ export function Workspace({
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const key = e.key.toLowerCase();
-      // Ctrl+Tab / Ctrl+Shift+Tab: next / previous tab (PRD C-11)
+      const pane = panesRef.current.find((p) => p.id === focusRef.current) ?? panesRef.current[0];
+      const a = actions.current;
+      // Ctrl+Tab / Ctrl+Shift+Tab: next / previous tab (C-11)
       if (key === 'tab') {
         e.preventDefault();
-        cycleTabRef.current(e.shiftKey ? -1 : 1);
+        a.cycleTab(e.shiftKey ? -1 : 1);
         return;
       }
-      // Ctrl+S save · Ctrl+Shift+S save as · Ctrl+N new · Ctrl+O open (PRD C-1) · Ctrl+W close tab (C-11)
+      // Ctrl+S save · Ctrl+Shift+S save as · Ctrl+N new · Ctrl+O open (C-1) · Ctrl+W close tab (C-11) · Ctrl+\ split (C-12)
+      const active = pane.active;
       let command: (() => unknown) | null = null;
-      if (key === 's') command = e.shiftKey ? saveAs : save;
-      else if (key === 'n' && !e.shiftKey) command = newFileRef.current;
-      else if (key === 'o' && !e.shiftKey) command = openFileDialogRef.current;
-      else if (key === 'w' && !e.shiftKey) {
-        const id = activeRef.current;
-        if (id !== null) command = () => closeTabRef.current(id);
-      }
+      if (key === 's') command = e.shiftKey ? a.saveAs : a.save;
+      else if (key === 'n' && !e.shiftKey) command = a.newFile;
+      else if (key === 'o' && !e.shiftKey) command = a.openFileDialog;
+      else if (key === 'w' && !e.shiftKey && active !== null) command = () => a.closeTab(pane.id, active);
+      else if (key === '\\' && active !== null) command = () => a.split(pane.id, active);
       if (command) {
         e.preventDefault();
         void command();
         return;
       }
-      if (mode === 'editor' || isTextInput(e.target)) return;
+      if (pane.mode === 'editor' || isTextInput(e.target) || active === null) return;
       if (key === 'z' && !e.shiftKey) {
         e.preventDefault();
-        editorOf(activeRef.current)?.undo();
+        editors.current.get(active)?.undo();
       } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
         e.preventDefault();
-        editorOf(activeRef.current)?.redo();
+        editors.current.get(active)?.redo();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [save, saveAs, mode, editorOf]);
+  }, []);
 
-  let mindMapState: MindMapViewState | null = null;
-  if (doc && mode === 'mindmap') {
-    mindMapState = mindMapStates.current.get(doc.id) ?? newMindMapViewState();
-    mindMapStates.current.set(doc.id, mindMapState);
-  }
+  // ----- the divider between the two sides -----
+  const startDividerDrag = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const area = documentRef.current!.getBoundingClientRect();
+    const onMove = (ev: PointerEvent) => setRatio(Math.min(0.8, Math.max(0.2, (ev.clientX - area.left) / area.width)));
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      document.body.classList.remove('resizing-panes');
+    };
+    document.body.classList.add('resizing-panes');
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const isSplit = panes.length > 1;
+  /** Where a side is, for the editors laid out over it. */
+  const paneBox = (index: number): React.CSSProperties => {
+    if (!isSplit) return { left: 0, width: '100%' };
+    const left = `${ratio * 100}%`;
+    return index === 0
+      ? { left: 0, width: `calc(${left} - ${DIVIDER / 2}px)` }
+      : { left: `calc(${left} + ${DIVIDER / 2}px)`, right: 0 };
+  };
+  const mindMapState = (docId: number) => {
+    let state = mindMapStates.current.get(docId);
+    if (!state) mindMapStates.current.set(docId, (state = newMindMapViewState()));
+    return state;
+  };
+  const modeHandleFor = (paneId: number) => (h: EditFlushHandle | null) => {
+    if (h) modeHandles.current.set(paneId, h);
+    else modeHandles.current.delete(paneId);
+  };
 
   return (
     <div className="app">
@@ -499,7 +767,18 @@ export function Workspace({
                 ['저장', 'Ctrl+S', save, doc?.status !== 'ok'],
                 ['다른 이름으로 저장…', 'Ctrl+Shift+S', saveAs, doc?.status !== 'ok'],
                 null,
-                ['탭 닫기', 'Ctrl+W', () => activeId !== null && closeTab(activeId), activeId === null],
+                [
+                  isSplit ? '다른 쪽 화면에서 열기' : '오른쪽으로 분할',
+                  'Ctrl+\\',
+                  () => focused.active !== null && split(focused.id, focused.active),
+                  focused.active === null,
+                ],
+                [
+                  '탭 닫기',
+                  'Ctrl+W',
+                  () => focused.active !== null && closeTab(focused.id, focused.active),
+                  focused.active === null,
+                ],
               ]}
             />
           )}
@@ -534,8 +813,8 @@ export function Workspace({
               role="tab"
               aria-selected={mode === m.id}
               className={mode === m.id ? 'active' : undefined}
-              onClick={() => onModeChange(m.id)}
-              title={`${m.label} (Ctrl+${m.key})`}
+              onClick={() => changeMode(m.id)}
+              title={`${m.label} (Ctrl+${m.key})${isSplit ? ' — 선택한 쪽 화면' : ''}`}
             >
               {m.label}
             </button>
@@ -566,90 +845,134 @@ export function Workspace({
           onSelectFile={openFile}
           version={explorerVersion}
         />
-        <section className="document">
-          {docs.length > 0 && (
-            <TabBar
-              tabs={docs.map((d) => ({ id: d.id, name: docName(d), path: d.path, dirty: isDirty(d) }))}
-              activeId={activeId}
-              onActivate={activate}
-              onClose={(id) => void closeTab(id)}
-              onReorder={(from, to) => {
-                docsRef.current = move(docsRef.current, from, to);
-                setDocs(docsRef.current);
-              }}
-            />
-          )}
-          <div className="document-body">
-            {/* One editor per open document, keyed by its id: each keeps its own undo history. */}
-            {docs.map((d) =>
-              d.status === 'ok' ? (
+        <section className={`document${isSplit ? ' split' : ''}`} ref={documentRef}>
+          {panes.map((pane, index) => {
+            const paneDoc = docById(pane.active);
+            const owner = paneDoc ? ownerOf(paneDoc.id, panes) : null;
+            const isFocused = pane.id === focused.id;
+            const source = paneDoc ? editors.current.get(paneDoc.id) : undefined;
+            return [
+              index > 0 && (
+                <div
+                  key="divider"
+                  className="pane-divider"
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="화면 나누기 경계 (끌어서 폭 조절, 더블클릭: 반반)"
+                  onPointerDown={startDividerDrag}
+                  onDoubleClick={() => setRatio(0.5)}
+                />
+              ),
+              <div
+                key={pane.id}
+                data-pane={pane.id}
+                className={`pane${isFocused ? ' focused' : ''}`}
+                style={isSplit && index === 0 ? { flex: `0 0 calc(${ratio * 100}% - ${DIVIDER / 2}px)` } : undefined}
+                onPointerDownCapture={() => {
+                  if (focusRef.current !== pane.id) updateFocus(pane.id);
+                }}
+              >
+                {pane.tabs.length > 0 && (
+                  <TabBar
+                    tabs={pane.tabs.flatMap((t) => {
+                      const d = docById(t);
+                      return d ? [{ id: d.id, name: docName(d), path: d.path, dirty: isDirty(d) }] : [];
+                    })}
+                    activeId={pane.active}
+                    label={index === 0 ? '열린 파일' : '열린 파일 (오른쪽 화면)'}
+                    onActivate={(id) => activateTab(pane.id, id)}
+                    onClose={(id) => void closeTab(pane.id, id)}
+                    onReorder={(from, to) => setPane(pane.id, { tabs: move(pane.tabs, from, to) })}
+                    onDragOut={onTabDragOut(pane.id)}
+                    onSplit={(id) => split(pane.id, id)}
+                    splitLabel={isSplit ? '다른 쪽 화면에서 열기' : '오른쪽으로 분할'}
+                    showSplitButton={!isSplit}
+                  />
+                )}
+                <div className="document-body">
+                  {paneDoc?.status === 'ok' ? (
+                    <>
+                      {/* The other side already shows this document's editor: a mirror of it here. */}
+                      {pane.mode === 'editor' && owner !== pane.id && source && (
+                        <MirrorEditor
+                          key={`mirror:${paneDoc.id}`}
+                          source={source}
+                          active={isFocused}
+                          initialAnchor={anchors.current.get(paneKey(pane.id, paneDoc.id)) ?? 0}
+                          onLeave={(anchor) => anchors.current.set(paneKey(pane.id, paneDoc.id), anchor)}
+                          handle={mirrorRefFor(paneKey(pane.id, paneDoc.id))}
+                        />
+                      )}
+                      {pane.mode === 'preview' && (
+                        <PreviewView
+                          key={`preview:${paneDoc.id}`}
+                          text={paneDoc.text}
+                          onEdit={(edit) => applyEditTo(paneDoc.id, edit)}
+                          getInitialAnchor={getInitialAnchor(pane.id, paneDoc.id)}
+                          onAnchorChange={onAnchorChange(pane.id, paneDoc.id)}
+                          handle={modeHandleFor(pane.id)}
+                        />
+                      )}
+                      {pane.mode === 'mindmap' && (
+                        <MindMapView
+                          key={`mindmap:${paneDoc.id}`}
+                          text={paneDoc.text}
+                          fileName={stripExt(docName(paneDoc))}
+                          onEdit={(edit) => applyEditTo(paneDoc.id, edit)}
+                          getInitialAnchor={getInitialAnchor(pane.id, paneDoc.id)}
+                          onAnchorChange={onAnchorChange(pane.id, paneDoc.id)}
+                          handle={modeHandleFor(pane.id)}
+                          dark={dark}
+                          viewState={mindMapState(paneDoc.id)}
+                        />
+                      )}
+                    </>
+                  ) : paneDoc?.status === 'loading' ? (
+                    <div className="document-note">불러오는 중…</div>
+                  ) : paneDoc?.status === 'error' ? (
+                    <div className="document-note error">파일을 읽을 수 없습니다: {paneDoc.message}</div>
+                  ) : (
+                    <EmptyDocument onNewFile={newFile} onOpenFile={openFileDialog} />
+                  )}
+                </div>
+              </div>,
+            ];
+          })}
+          {/* Each document's own editor, laid out over the side that shows it (hidden otherwise). */}
+          <div
+            className="editor-layer"
+            style={{ top: TABBAR_HEIGHT }}
+            onPointerDownCapture={(e) => {
+              // The editors are not inside their side's element: focus the side under the pointer.
+              for (const pane of panesRef.current) {
+                const r = documentRef.current
+                  ?.querySelector<HTMLElement>(`[data-pane="${pane.id}"]`)
+                  ?.getBoundingClientRect();
+                if (r && e.clientX >= r.left && e.clientX <= r.right) {
+                  if (focusRef.current !== pane.id) updateFocus(pane.id);
+                  return;
+                }
+              }
+            }}
+          >
+            {docs.map((d) => {
+              if (d.status !== 'ok') return null;
+              const ownerId = ownerOf(d.id, panes);
+              const ownerIndex = panes.findIndex((p) => p.id === ownerId);
+              return (
                 <EditorView
                   key={`editor:${d.id}`}
                   initialText={d.text}
                   onChange={(text) => onTextChange(d.id, text)}
-                  hidden={mode !== 'editor' || d.id !== activeId}
-                  active={d.id === activeId}
-                  handle={(h: EditorHandle | null) => {
-                    if (h) editorHandles.current.set(d.id, h);
-                    else editorHandles.current.delete(d.id);
-                  }}
+                  hidden={ownerIndex < 0}
+                  active={focused.active === d.id && (focused.mode !== 'editor' || ownerId === focused.id)}
+                  style={{ position: 'absolute', top: 0, bottom: 0, ...paneBox(ownerIndex) }}
+                  handle={editorRefFor(d.id)}
                 />
-              ) : null,
-            )}
-            {doc?.status === 'ok' ? (
-              <>
-                {mode === 'preview' && (
-                  <PreviewView
-                    key={`preview:${doc.id}`}
-                    text={doc.text}
-                    onEdit={(edit) => applyEditTo(doc.id, edit)}
-                    getInitialAnchor={getInitialAnchor}
-                    onAnchorChange={onAnchorChange}
-                    handle={modeHandle}
-                  />
-                )}
-                {mode === 'mindmap' && mindMapState && (
-                  <MindMapView
-                    key={`mindmap:${doc.id}`}
-                    text={doc.text}
-                    fileName={stripExt(fileName!)}
-                    onEdit={(edit) => applyEditTo(doc.id, edit)}
-                    getInitialAnchor={getInitialAnchor}
-                    onAnchorChange={onAnchorChange}
-                    handle={modeHandle}
-                    dark={dark}
-                    viewState={mindMapState}
-                  />
-                )}
-              </>
-            ) : doc?.status === 'loading' ? (
-              <div className="document-note">불러오는 중…</div>
-            ) : doc?.status === 'error' ? (
-              <div className="document-note error">파일을 읽을 수 없습니다: {doc.message}</div>
-            ) : (
-              <div className="document-empty">
-                <h1>MarkDownMap</h1>
-                <p>왼쪽 탐색기에서 폴더를 열고 .md 파일을 선택하세요.</p>
-                <p className="empty-actions">
-                  <button className="primary-btn" onClick={newFile}>
-                    새 파일
-                  </button>
-                  <button className="secondary-btn" onClick={openFileDialog}>
-                    파일 열기
-                  </button>
-                </p>
-                {isDesktop && <p className="hint">Windows 탐색기에서 폴더나 .md 파일을 이 창으로 끌어와도 됩니다.</p>}
-                {!isDesktop && (
-                  <p className="hint">브라우저에서 실행 중이라 실제 디스크 대신 데모 폴더를 보여줍니다.</p>
-                )}
-                <p className="hint">
-                  <kbd>Ctrl</kbd>+<kbd>N</kbd> 새 파일 · <kbd>Ctrl</kbd>+<kbd>O</kbd> 열기 · <kbd>Ctrl</kbd>+
-                  <kbd>S</kbd> 저장 · <kbd>Ctrl</kbd>+<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> 모드 · <kbd>Ctrl</kbd>+
-                  <kbd>B</kbd> 탐색기
-                </p>
-              </div>
-            )}
+              );
+            })}
           </div>
+          {splitZone && <div className="split-drop-zone" aria-hidden="true" />}
         </section>
       </div>
 
@@ -672,6 +995,31 @@ export function Workspace({
         {notice && <span className="status-notice">{notice}</span>}
         <span className="status-mode">{MODES.find((m) => m.id === mode)!.label}</span>
       </footer>
+    </div>
+  );
+}
+
+/** Shown when a side has no document. */
+function EmptyDocument({ onNewFile, onOpenFile }: { onNewFile: () => void; onOpenFile: () => void }) {
+  return (
+    <div className="document-empty">
+      <h1>MarkDownMap</h1>
+      <p>왼쪽 탐색기에서 폴더를 열고 .md 파일을 선택하세요.</p>
+      <p className="empty-actions">
+        <button className="primary-btn" onClick={onNewFile}>
+          새 파일
+        </button>
+        <button className="secondary-btn" onClick={onOpenFile}>
+          파일 열기
+        </button>
+      </p>
+      {isDesktop && <p className="hint">Windows 탐색기에서 폴더나 .md 파일을 이 창으로 끌어와도 됩니다.</p>}
+      {!isDesktop && <p className="hint">브라우저에서 실행 중이라 실제 디스크 대신 데모 폴더를 보여줍니다.</p>}
+      <p className="hint">
+        <kbd>Ctrl</kbd>+<kbd>N</kbd> 새 파일 · <kbd>Ctrl</kbd>+<kbd>O</kbd> 열기 · <kbd>Ctrl</kbd>+<kbd>S</kbd> 저장 ·{' '}
+        <kbd>Ctrl</kbd>+<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> 모드 · <kbd>Ctrl</kbd>+<kbd>\</kbd> 화면 나누기 ·{' '}
+        <kbd>Ctrl</kbd>+<kbd>B</kbd> 탐색기
+      </p>
     </div>
   );
 }
