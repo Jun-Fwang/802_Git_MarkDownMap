@@ -1,5 +1,5 @@
-import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
-import { EditorState } from '@codemirror/state';
+import { useEffect, useImperativeHandle, useRef, type CSSProperties, type Ref } from 'react';
+import { Annotation, EditorState, Transaction, type ChangeSet, type Extension } from '@codemirror/state';
 import { EditorView as CMView, drawSelection, highlightActiveLine, keymap } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from '@codemirror/commands';
 import type { TextEdit } from '../../core/treeOps/treeOps';
@@ -25,7 +25,20 @@ export interface EditorHandle {
   reveal(offset: number): void;
   /** Reports a delayed change now (see LARGE_DOC); call before another view reads the text. */
   flushChange(): void;
+  /** Changes typed in a mirror of this editor: applied here as if typed here (one undo history). */
+  applyChanges(changes: ChangeSet, userEvent?: string): void;
+  /**
+   * Another view of the same document (split view, PRD C-12): it gets every change made
+   * here, and sends its own changes here, so there is still one text and one undo history.
+   * Returns a function that detaches it.
+   */
+  attachMirror(view: CMView): () => void;
+  /** The editor state now. */
+  getState(): EditorState | null;
 }
+
+/** Marks a change copied between a document's editor and its mirror (so it is not copied back). */
+const synced = Annotation.define<boolean>();
 
 /**
  * Above this size, copying the whole text out of the editor on every keystroke
@@ -42,6 +55,8 @@ interface EditorViewProps {
   hidden: boolean;
   /** The active tab's editor (shown in Editor mode, the source of the other modes). */
   active?: boolean;
+  /** Where it is shown when visible (split view: over the pane that shows it). */
+  style?: CSSProperties;
   handle: Ref<EditorHandle>;
 }
 
@@ -50,11 +65,14 @@ interface EditorViewProps {
  * Stays mounted while other modes are shown — invisible but still laid out — so
  * undo history and scroll position survive mode switches and it can be measured.
  */
-export function EditorView({ initialText, onChange, hidden, active = true, handle }: EditorViewProps) {
+export function EditorView({ initialText, onChange, hidden, active = true, style, handle }: EditorViewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<CMView | null>(null);
   const onChangeRef = useRef(onChange);
   const pendingChange = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mirrors = useRef(new Set<CMView>());
+  // Read once: the handle stays the same object for the editor's life (a mirror holds on to it).
+  const initialRef = useRef(initialText);
 
   const reportChange = () => {
     if (pendingChange.current) clearTimeout(pendingChange.current);
@@ -70,11 +88,17 @@ export function EditorView({ initialText, onChange, hidden, active = true, handl
   useImperativeHandle(
     handle,
     () => ({
-      getText: () => viewRef.current?.state.doc.toString() ?? initialText,
+      getText: () => viewRef.current?.state.doc.toString() ?? initialRef.current,
       applyEdit: (edit) => {
         const view = viewRef.current;
         if (!view) return;
         view.dispatch({ changes: { from: edit.from, to: edit.to, insert: edit.insert }, userEvent: 'input.mode' });
+      },
+      applyChanges: (changes, userEvent) => {
+        viewRef.current?.dispatch({
+          changes,
+          annotations: [synced.of(true), ...(userEvent ? [Transaction.userEvent.of(userEvent)] : [])],
+        });
       },
       undo: () => {
         if (viewRef.current) undo(viewRef.current);
@@ -82,23 +106,22 @@ export function EditorView({ initialText, onChange, hidden, active = true, handl
       redo: () => {
         if (viewRef.current) redo(viewRef.current);
       },
-      getAnchor: () => {
-        const view = viewRef.current;
-        if (!view) return 0;
-        const top = view.scrollDOM.getBoundingClientRect().top;
-        return view.lineBlockAtHeight(Math.max(0, top - view.documentTop + 1)).from;
-      },
+      getAnchor: () => (viewRef.current ? anchorOf(viewRef.current) : 0),
       reveal: (offset) => {
-        const view = viewRef.current;
-        if (!view) return;
-        const pos = Math.min(offset, view.state.doc.length);
-        view.dispatch({ selection: { anchor: pos }, effects: CMView.scrollIntoView(pos, { y: 'start', yMargin: 24 }) });
+        if (viewRef.current) revealIn(viewRef.current, offset);
       },
       flushChange: () => {
         if (pendingChange.current) reportChangeRef.current();
       },
+      attachMirror: (mirror) => {
+        mirrors.current.add(mirror);
+        return () => {
+          mirrors.current.delete(mirror);
+        };
+      },
+      getState: () => viewRef.current?.state ?? null,
     }),
-    [initialText],
+    [],
   );
 
   useEffect(() => {
@@ -112,17 +135,16 @@ export function EditorView({ initialText, onChange, hidden, active = true, handl
         doc: initialText,
         extensions: [
           history(),
-          drawSelection(),
-          highlightActiveLine(),
-          CMView.lineWrapping,
-          markdown({ base: markdownLanguage, codeLanguages: languages }), // includes list continuation on Enter
-          syntaxHighlighting(markdownHighlight),
-          search({ top: true }),
-          keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
-          EditorState.phrases.of(KOREAN_PHRASES),
-          editorTheme,
+          keymap.of(historyKeymap),
+          sharedExtensions(),
           CMView.updateListener.of((update) => {
             if (!update.docChanged) return;
+            // Copy changes made here to the mirrors (not the ones that came from a mirror).
+            for (const tr of update.transactions) {
+              if (!tr.docChanged || tr.annotation(synced)) continue;
+              for (const mirror of mirrors.current)
+                mirror.dispatch({ changes: tr.changes, annotations: synced.of(true) });
+            }
             if (update.state.doc.length < LARGE_DOC) {
               reportChangeRef.current();
             } else {
@@ -153,10 +175,122 @@ export function EditorView({ initialText, onChange, hidden, active = true, handl
     <div
       className={hidden ? 'editor-host is-hidden' : 'editor-host'}
       ref={hostRef}
+      style={hidden ? undefined : style}
       aria-hidden={hidden}
       data-active={active || undefined}
     />
   );
+}
+
+interface MirrorEditorProps {
+  /** The document's own editor: the text and the undo history live there. */
+  source: EditorHandle;
+  active?: boolean;
+  /** Offset to scroll to when it opens. */
+  initialAnchor: number;
+  /** Where it was being read when it closes. */
+  onLeave: (anchor: number) => void;
+  handle: Ref<EditorHandle>;
+}
+
+/**
+ * A second editor on the same document, for the other side of a split view (PRD C-12):
+ * typing here is passed on to the document's editor (one text, one undo history) and
+ * its changes come back here at once. Only the caret and the scroll position are its own.
+ */
+export function MirrorEditor({ source, active = false, initialAnchor, onLeave, handle }: MirrorEditorProps) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<CMView | null>(null);
+  const onLeaveRef = useRef(onLeave);
+  useEffect(() => {
+    onLeaveRef.current = onLeave;
+  });
+
+  useImperativeHandle(
+    handle,
+    () => ({
+      getText: () => source.getText(),
+      applyEdit: (edit) => source.applyEdit(edit),
+      applyChanges: (changes, userEvent) => source.applyChanges(changes, userEvent),
+      undo: () => source.undo(),
+      redo: () => source.redo(),
+      getAnchor: () => (viewRef.current ? anchorOf(viewRef.current) : 0),
+      reveal: (offset) => {
+        if (viewRef.current) revealIn(viewRef.current, offset);
+      },
+      flushChange: () => source.flushChange(),
+      attachMirror: () => () => {},
+      getState: () => viewRef.current?.state ?? null,
+    }),
+    [source],
+  );
+
+  useEffect(() => {
+    const view: CMView = new CMView({
+      parent: hostRef.current!,
+      state: EditorState.create({
+        doc: source.getText(),
+        extensions: [
+          // Undo / redo act on the document's own history.
+          keymap.of([
+            { key: 'Mod-z', run: () => (source.undo(), true), preventDefault: true },
+            { key: 'Mod-y', run: () => (source.redo(), true), preventDefault: true },
+            { key: 'Mod-Shift-z', run: () => (source.redo(), true), preventDefault: true },
+          ]),
+          sharedExtensions(),
+        ],
+      }),
+      dispatchTransactions: (trs) => {
+        view.update(trs);
+        for (const tr of trs) {
+          if (!tr.docChanged || tr.annotation(synced)) continue;
+          // The document's editor records it in its history and reports the new text.
+          source.applyChanges(tr.changes, tr.annotation(Transaction.userEvent));
+        }
+      },
+    });
+    viewRef.current = view;
+    const detach = source.attachMirror(view);
+    revealIn(view, initialAnchor);
+    view.focus();
+    return () => {
+      onLeaveRef.current(anchorOf(view));
+      detach();
+      view.destroy();
+      viewRef.current = null;
+    };
+    // Created once per document and pane.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source]);
+
+  return <div className="editor-host" ref={hostRef} data-active={active || undefined} />;
+}
+
+/** Start of the topmost visible line — where the user is looking. */
+function anchorOf(view: CMView) {
+  const top = view.scrollDOM.getBoundingClientRect().top;
+  return view.lineBlockAtHeight(Math.max(0, top - view.documentTop + 1)).from;
+}
+
+/** Scrolls so `offset` is at the top and puts the cursor there. */
+function revealIn(view: CMView, offset: number) {
+  const pos = Math.min(offset, view.state.doc.length);
+  view.dispatch({ selection: { anchor: pos }, effects: CMView.scrollIntoView(pos, { y: 'start', yMargin: 24 }) });
+}
+
+/** Everything both kinds of editor share (look, markdown, search, keys) except the undo history. */
+function sharedExtensions(): Extension[] {
+  return [
+    drawSelection(),
+    highlightActiveLine(),
+    CMView.lineWrapping,
+    markdown({ base: markdownLanguage, codeLanguages: languages }), // includes list continuation on Enter
+    syntaxHighlighting(markdownHighlight),
+    search({ top: true }),
+    keymap.of([...defaultKeymap, ...searchKeymap, indentWithTab]),
+    EditorState.phrases.of(KOREAN_PHRASES),
+    editorTheme,
+  ];
 }
 
 const markdownHighlight = HighlightStyle.define([

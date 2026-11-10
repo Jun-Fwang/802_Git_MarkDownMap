@@ -101,7 +101,14 @@ test('the open tabs come back after a restart', async ({ page }) => {
   // The browser build keeps its demo folder in memory; the session list is what is checked here.
   const saved = await page.evaluate(() => localStorage.getItem('markdownmap.openFiles'));
   expect(JSON.parse(saved!)).toEqual({
-    files: [expect.stringMatching(/아이디어\.md$/), expect.stringMatching(/README\.md$/)],
-    active: expect.stringMatching(/아이디어\.md$/),
+    panes: [
+      {
+        files: [expect.stringMatching(/아이디어\.md$/), expect.stringMatching(/README\.md$/)],
+        active: expect.stringMatching(/아이디어\.md$/),
+        mode: 'editor',
+      },
+    ],
+    focus: 0,
+    ratio: 0.5,
   });
 });
