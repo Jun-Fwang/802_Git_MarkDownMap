@@ -18,7 +18,7 @@ import {
 import { isTextInput } from '../dom';
 import { Icon } from '../Icon';
 import { BlockList, type EditFlushHandle } from './BlockList';
-import type { MindMapViewState, PanelSize } from './mindMapViewState';
+import { notifyCollapsed, type MindMapViewState, type PanelSize } from './mindMapViewState';
 import {
   branchStyle,
   MIND_MAP_THEMES,
@@ -222,7 +222,10 @@ export function MindMapView({
   const wheelLogOn = useRef(false);
   const renameRef = useRef<RenameBoxHandle>(null);
   const cardHandles = useRef(new Map<string, EditFlushHandle>());
+  const shared = useRef(viewState);
   const collapsed = useRef(viewState.collapsed);
+  /** This view's listener for folds made elsewhere (not called for its own changes). */
+  const foldListener = useRef<(() => void) | undefined>(undefined);
   const panels = useRef(viewState.panels);
   const panelSizes = useRef(viewState.panelSizes);
   /** Mind-map data for the current document, collapsed nodes and preview panels. */
@@ -389,6 +392,7 @@ export function MindMapView({
   const initialLayout = useRef(layout);
   useEffect(() => {
     let map: MindMap | null = null;
+    const state = shared.current;
     const wheelClassifier = new WheelClassifier();
     let initialized = false;
 
@@ -426,6 +430,11 @@ export function MindMapView({
       );
     // Redraw asked for while the library was still drawing (see expand_btn_click).
     let redrawAfterRender = false;
+    // Headings folded or unfolded in a preview of the same document (PRD P-13).
+    const onFoldElsewhere = () => {
+      if (map?.renderer.isRendering) redrawAfterRender = true;
+      else map?.setData(currentData());
+    };
     const onRenderEnd = () => {
       if (redrawAfterRender) {
         redrawAfterRender = false;
@@ -550,6 +559,7 @@ export function MindMapView({
           if (key === undefined) return;
           if (n.getData('expand')) collapsed.current.delete(key);
           else collapsed.current.add(key);
+          notifyCollapsed(shared.current, onFoldElsewhere);
           // Expanding a preview panel shows its children again as nodes. The library is
           // still drawing the expanded node at this point; new data in the middle of that
           // left both trees on the canvas (every node twice), so redraw once it is done.
@@ -559,6 +569,8 @@ export function MindMapView({
           }
         }, 0);
       });
+      foldListener.current = onFoldElsewhere;
+      shared.current.listeners.add(onFoldElsewhere);
       map.on('view_data_change', followView);
       map.on('node_tree_render_end', onRenderEnd);
       mapRef.current = map;
@@ -567,6 +579,7 @@ export function MindMapView({
     }, 0);
     return () => {
       clearTimeout(timer);
+      state.listeners.delete(onFoldElsewhere);
       unfixDropDetection();
       window.removeEventListener('resize', onResize);
       map?.destroy();
@@ -641,6 +654,7 @@ export function MindMapView({
         if (arrows[e.key] === 'right' && target !== id && collapsed.current.has(key)) {
           // Right on a collapsed node expands it first (as in XMind).
           collapsed.current.delete(key);
+          notifyCollapsed(shared.current, foldListener.current);
           pending.current = { id: target, rename: false };
           panels.current.delete(key);
           mapRef.current?.setData(currentData());
@@ -651,7 +665,7 @@ export function MindMapView({
         // Tab or Shift+Enter: new child.
         e.preventDefault();
         // Show the new child: expand the node and turn a preview panel back into a node.
-        collapsed.current.delete(keys.get(id) ?? '');
+        if (collapsed.current.delete(keys.get(id) ?? '')) notifyCollapsed(shared.current, foldListener.current);
         panels.current.delete(keys.get(id) ?? '');
         apply(addChild(text, outline, id, NEW_TOPIC), true);
       } else if (e.key === 'Enter') {

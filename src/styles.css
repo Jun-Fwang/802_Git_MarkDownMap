@@ -780,6 +780,103 @@ kbd {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
+/* Folding headings (PRD P-13): ▸/▾ in the margin left of the heading. */
+.preview-block.foldable {
+  position: relative;
+}
+
+.fold-toggle {
+  position: absolute;
+  left: -30px;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  margin-top: -10px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  opacity: 0.35;
+}
+
+.fold-toggle::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid currentColor;
+  transition: transform 0.12s;
+}
+
+.fold-toggle[aria-expanded='false']::before {
+  transform: rotate(-90deg);
+}
+
+.preview-block.foldable:hover .fold-toggle,
+.fold-toggle[aria-expanded='false'],
+.fold-toggle:focus-visible {
+  opacity: 1;
+}
+
+.fold-toggle:hover {
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+  color: var(--fg);
+}
+
+/* A folded heading: how much it hides. */
+.preview-block[data-folded]::after {
+  content: '⋯ ' attr(data-folded) '개 블록 접힘';
+  display: inline-block;
+  margin-top: 2px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.preview-fold-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 10px 22px 0;
+}
+
+.preview-scroll .preview-fold-tools + .markdown-body {
+  padding-top: 10px;
+}
+
+.preview-fold-tools button {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+.preview-fold-tools:hover button {
+  opacity: 1;
+}
+
+.preview-fold-tools button:hover {
+  border-color: var(--accent);
+  color: var(--fg);
+}
+
 .preview-empty {
   color: var(--fg-muted);
   cursor: text;
