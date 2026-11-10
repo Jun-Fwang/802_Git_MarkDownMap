@@ -6,7 +6,7 @@ import { liftListItem, wrapInList } from '@milkdown/kit/prose/schema-list';
 
 type Command = (state: EditorState, dispatch?: (tr: Transaction) => void) => boolean;
 
-interface FormatItem {
+export interface FormatItem {
   label: string;
   /** Turns the current line into this format (after it was made a plain paragraph). */
   apply: (view: EditorView) => void;
@@ -84,7 +84,7 @@ export const formatMenuKey = new PluginKey('formatMenu');
  * removed; ↑↓ choose, Enter applies, Esc (or a click elsewhere) closes it. On an
  * empty line Crepe's own "/" menu keeps working as before.
  */
-export function formatMenuPlugin(): Plugin {
+export function formatMenuPlugin(extra: FormatItem[] = []): Plugin {
   let menu: { el: HTMLElement; list: FormatItem[]; index: number } | null = null;
   let editorView: EditorView | null = null;
 
@@ -106,7 +106,7 @@ export function formatMenuPlugin(): Plugin {
   };
   const open = (view: EditorView) => {
     close();
-    const list = items(view);
+    const list = [...items(view), ...extra];
     const el = document.createElement('div');
     // "milkdown" in the class name: BlockEditor treats clicks in it as inside the editor.
     el.className = 'milkdown-format-menu';
