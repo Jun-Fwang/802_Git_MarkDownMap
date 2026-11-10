@@ -4,6 +4,7 @@
  * Prints the numbers; assertions use the PRD limits.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { EDITOR } from './helpers';
 
 function bigDoc(targetChars: number) {
   let out = '# 큰 문서\n';
@@ -61,7 +62,7 @@ test('typing stays within 16 ms; a 1,000-node mind map opens and edits', async (
   test.setTimeout(300_000);
   await page.goto('/');
   await page.getByRole('button', { name: '새 파일' }).click();
-  await expect(page.locator('.cm-content')).toBeVisible();
+  await expect(page.locator(EDITOR)).toBeVisible();
   const report = (k: string, v: string) => console.log(`PERF ${k}: ${v}`);
 
   for (const [label, size] of [

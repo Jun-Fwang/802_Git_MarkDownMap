@@ -3,7 +3,7 @@
  * as in-canvas preview panels.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { node, openDemoFile, sourceText, waitForNode } from './helpers';
+import { EDITOR, node, openDemoFile, sourceText, waitForNode } from './helpers';
 
 const center = async (page: Page, title: string) => {
   const box = (await node(page, title).first().boundingBox())!;
@@ -133,7 +133,7 @@ test('a node can become an in-canvas preview panel with its children hidden, and
 
   // Editing the document elsewhere updates the panel.
   await page.keyboard.press('Control+1');
-  await page.locator('.cm-content').click();
+  await page.locator(EDITOR).click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type('- 패널 갱신 확인');
   await page.keyboard.press('Control+3');

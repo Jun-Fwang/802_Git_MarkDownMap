@@ -15,9 +15,14 @@ export async function openDemoFile(page: Page, path: string[], mode: 'editor' | 
   await expect(page.locator('.topbar-title')).toContainText(path[path.length - 1]);
 }
 
-/** The document text as the Editor holds it (the single source of truth). */
+/** The active tab's source editor (each open tab has its own editor). */
+export const EDITOR = '.editor-host[data-active] .cm-content';
+
+/** The active document's text as its Editor holds it (the single source of truth). */
 export async function sourceText(page: Page): Promise<string> {
-  return page.evaluate(() => [...document.querySelectorAll('.cm-line')].map((l) => l.textContent).join('\n'));
+  return page.evaluate(() =>
+    [...document.querySelectorAll('.editor-host[data-active] .cm-line')].map((l) => l.textContent).join('\n'),
+  );
 }
 
 export const node = (page: Page, title: string) =>

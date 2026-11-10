@@ -2,13 +2,13 @@
  * PRD §8 — the five v1 success criteria, run against the real UI.
  */
 import { expect, test } from '@playwright/test';
-import { node, openDemoFile, sourceText, waitForNode } from './helpers';
+import { EDITOR, node, openDemoFile, sourceText, waitForNode } from './helpers';
 
 test('1. editing across the three modes loses nothing', async ({ page }) => {
   await openDemoFile(page, ['아이디어.md']);
 
   // Editor: type a new section at the end.
-  await page.locator('.cm-content').click();
+  await page.locator(EDITOR).click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type('\n## 추가 섹션\n본문 한 줄');
 
@@ -97,7 +97,7 @@ test('5. saved files are plain markdown and untouched blocks stay byte-for-byte'
 
   // Edit, save, switch files and come back: the saved text is exactly the markdown.
   await page.keyboard.press('Control+1');
-  await page.locator('.cm-content').click();
+  await page.locator(EDITOR).click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type('- 저장 확인');
   await page.keyboard.press('Control+s');
@@ -107,18 +107,22 @@ test('5. saved files are plain markdown and untouched blocks stay byte-for-byte'
   expect(await sourceText(page)).toBe(original + '- 저장 확인');
 });
 
-test('switching files with unsaved changes asks first', async ({ page }) => {
+test('closing a tab with unsaved changes asks first', async ({ page }) => {
   await openDemoFile(page, ['아이디어.md']);
-  await page.locator('.cm-content').click();
+  await page.locator(EDITOR).click();
   await page.keyboard.type('x');
+  // Another file opens in its own tab: nothing to ask, the change stays in its tab.
+  await page.locator('.explorer-row', { hasText: /^README\.md$/ }).click();
+  await expect(page.locator('.topbar-title')).toContainText('README.md');
   const asked: string[] = [];
   page.on('dialog', (d) => {
     asked.push(d.message());
     void (asked.length === 1 ? d.dismiss() : d.accept());
   });
-  await page.locator('.explorer-row', { hasText: /^README\.md$/ }).click();
-  await expect(page.locator('.topbar-title')).toContainText('아이디어.md');
-  await page.locator('.explorer-row', { hasText: /^README\.md$/ }).click();
-  await expect(page.locator('.topbar-title')).toContainText('README.md');
+  const tab = page.getByRole('tab', { name: /아이디어\.md/ });
+  await tab.getByRole('button', { name: '아이디어.md 닫기' }).click();
+  await expect(tab).toHaveCount(1); // cancelled
+  await tab.getByRole('button', { name: '아이디어.md 닫기' }).click();
+  await expect(tab).toHaveCount(0);
   expect(asked).toHaveLength(2);
 });
