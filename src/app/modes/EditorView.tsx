@@ -40,6 +40,8 @@ interface EditorViewProps {
   initialText: string;
   onChange: (text: string) => void;
   hidden: boolean;
+  /** The active tab's editor (shown in Editor mode, the source of the other modes). */
+  active?: boolean;
   handle: Ref<EditorHandle>;
 }
 
@@ -48,7 +50,7 @@ interface EditorViewProps {
  * Stays mounted while other modes are shown — invisible but still laid out — so
  * undo history and scroll position survive mode switches and it can be measured.
  */
-export function EditorView({ initialText, onChange, hidden, handle }: EditorViewProps) {
+export function EditorView({ initialText, onChange, hidden, active = true, handle }: EditorViewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<CMView | null>(null);
   const onChangeRef = useRef(onChange);
@@ -147,7 +149,14 @@ export function EditorView({ initialText, onChange, hidden, handle }: EditorView
     if (!hidden) viewRef.current?.focus();
   }, [hidden]);
 
-  return <div className={hidden ? 'editor-host is-hidden' : 'editor-host'} ref={hostRef} aria-hidden={hidden} />;
+  return (
+    <div
+      className={hidden ? 'editor-host is-hidden' : 'editor-host'}
+      ref={hostRef}
+      aria-hidden={hidden}
+      data-active={active || undefined}
+    />
+  );
 }
 
 const markdownHighlight = HighlightStyle.define([

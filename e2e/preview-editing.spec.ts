@@ -5,7 +5,7 @@
  * copying from the preview gives markdown.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { openDemoFile, sourceText } from './helpers';
+import { EDITOR, openDemoFile, sourceText } from './helpers';
 
 const DOC = '# 제목\n\n앞부분 **굵게** 뒷부분\n\n## 소제목\n\n- 하나\n- 둘\n\n> 인용\n';
 
@@ -13,7 +13,7 @@ const DOC = '# 제목\n\n앞부분 **굵게** 뒷부분\n\n## 소제목\n\n- 하
 async function openDoc(page: Page) {
   await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
   await page.keyboard.press('Control+n');
-  await page.locator('.cm-content').click();
+  await page.locator(EDITOR).click();
   await page.keyboard.insertText(DOC);
   await page.keyboard.press('Control+2');
   await expect(page.locator('.preview-block')).toHaveCount(5);
@@ -149,7 +149,7 @@ test('Ctrl+Shift+V cycles Editor → Preview → MindMap → Editor', async ({ p
   await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
   const active = page.locator('.mode-switch [aria-selected="true"]');
   await expect(active).toHaveText('Editor');
-  await page.locator('.cm-content').click();
+  await page.locator(EDITOR).click();
   const before = await sourceText(page);
   for (const next of ['Preview', 'MindMap', 'Editor']) {
     await page.keyboard.press('Control+Shift+V');

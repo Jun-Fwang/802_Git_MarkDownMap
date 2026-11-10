@@ -260,5 +260,6 @@ interface OutlineNode {
 11. ✅ E2E `success-criteria`의 Preview 편집 테스트 3개 실패 수정: 개발 모드의 React StrictMode가 컴포넌트를 두 번 마운트하고 Milkdown `destroy()`는 비동기라, 블록 하나에 편집기가 잠깐(약 25ms) 2개 있었음. 편집기를 다음 틱에 만들고 첫 마운트의 타이머는 취소(`BlockEditor.tsx`, MindMap과 같은 방식). 설치판에는 영향 없던 개발 모드 전용 문제
 12. ✅ UPDATE_NEEDS 2차: 프리뷰 패널 크기 조절 시 내용이 넓어지지 않던 문제 수정(M-14), 패널 창 전체 보기·편집(M-16)
 13. ✅ UPDATE_NEEDS 3차 PR A (Preview): 클릭 한 번으로 편집 + 클릭 위치에 커서(`posAtCoords`; 누른 블록 기준이라 열린 편집기가 닫히며 글이 바뀌어도 맞는 블록), 편집기에 미리보기 스타일 적용(Crepe 크기·여백 덮어쓰기, 목록 표시 칸 2em), 줄 맨 앞 `/ ` 형식 메뉴(`formatMenu.ts`, ProseMirror 플러그인), 블록 테두리, `Ctrl+Shift+V` 모드 순환(캡처 단계에서 받아 붙여넣기보다 먼저), 복사 시 마크다운(`copyMarkdown.ts`, 일부 선택은 `htmlToMarkdown.ts`: hast → mdast → markdown). E2E `preview-editing` 8개
-14. ⏳ UPDATE_NEEDS 3차 PR B(파일 탭), PR C(화면 분할)
-15. ⏳ 남은 것: 자유 배치(M-15) 결정, 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0), GitHub Releases에 설치 파일 올리기
+14. ✅ UPDATE_NEEDS 3차 PR B (파일 탭, PRD C-11): `Workspace`가 문서 하나 대신 탭 목록(`docs`) + 활성 탭을 가짐. 탭마다 CodeMirror를 계속 띄워 두어(안 보이는 탭은 숨김) 실행 취소 기록 유지, 위치·마인드맵 상태는 탭 id별 Map. Preview/MindMap은 활성 탭만 그리고, 편집은 그 뷰가 속한 탭의 편집기로 보냄(탭을 바꾸는 순간 끝난 블록 편집도 원래 파일로). `TabBar`: 끌어서 순서 바꾸기는 포인터 이벤트(데스크톱 앱은 파일 끌어다 놓기 때문에 HTML5 드래그가 꺼짐). 세션은 `markdownmap.openFiles`에 저장. E2E `tabs` 5개, 기존 테스트는 활성 탭 편집기를 보도록(`data-active`) 수정
+15. ⏳ UPDATE_NEEDS 3차 PR C (화면 분할)
+16. ⏳ 남은 것: 자유 배치(M-15) 결정, 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0), GitHub Releases에 설치 파일 올리기
