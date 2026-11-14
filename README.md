@@ -2,9 +2,10 @@
 
 하나의 마크다운 파일을 **Editor / Preview / MindMap** 세 가지 모드로 보고 편집하는 Windows 데스크톱 프로그램.
 
-- 요구사항: [PRD.md](PRD.md) · 구현 계획: [PLAN.md](PLAN.md)
+- 요구사항: [M205_PRD.md](M205_PRD.md) · 구현 계획: [M204_Plan.md](M204_Plan.md)
 - 기술 검증: [docs/phase0-spike-report.md](docs/phase0-spike-report.md) · 성능 측정: [docs/performance.md](docs/performance.md) · 검토: [노드 자유 배치](docs/review-node-free-drag.md)
-- 업데이트 요청 목록: [UPDATE_NEEDS.md](UPDATE_NEEDS.md)
+- 업데이트 요청 목록: [M206_Update_Plan.md](M206_Update_Plan.md)
+- 구조: [M201_Architecture.md](M201_Architecture.md) · 요약: [M202_Architecture_Summary.md](M202_Architecture_Summary.md) · 변경 이력: [M203_CHANGELOG.md](M203_CHANGELOG.md) · 개발 환경: [S301_Environment_Setup.md](S301_Environment_Setup.md)
 
 ## 실행 / 설치
 

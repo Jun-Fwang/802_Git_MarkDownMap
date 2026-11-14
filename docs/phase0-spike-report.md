@@ -1,6 +1,6 @@
 # Phase 0 기술 검증 보고서
 
-> 2026-11-08 · [PLAN.md](../PLAN.md) Phase 0
+> 2026-11-08 · [M204_Plan.md](../M204_Plan.md) Phase 0
 > 실행했던 화면: `#/spike/mindmap`, `#/spike/milkdown` — 2026-11-08 Step 1에서 삭제됨 (커밋 `dcdeb09`에서 볼 수 있음). 결과는 `src/app/modes/`에 반영됨
 
 ## 결론

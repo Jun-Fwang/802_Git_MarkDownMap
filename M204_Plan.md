@@ -1,6 +1,6 @@
 # 구현 계획 — MarkDownMap
 
-> [PRD.md](PRD.md)의 요구사항을 어떻게 구현할지 정리한 문서
+> [M205_PRD.md](M205_PRD.md)의 요구사항을 어떻게 구현할지 정리한 문서
 > 문서 버전: v0.5 (2026-11-09) — Step 7: UPDATE_NEEDS 반영 (탐색기 새 파일, `Shift+Enter`, 노드 스타일·테마, 자유 배치 검토) · 2차: 프리뷰 패널 크기 조절 수정, 창 전체 보기
 
 ---
@@ -134,7 +134,7 @@ interface OutlineNode {
 
 ```
 102_Git_MarkDownMap/
-├── PRD.md, PLAN.md, docs/
+├── M205_PRD.md, M204_Plan.md, docs/
 ├── src-tauri/                  # Tauri(Rust) — 창, 파일 입출력 플러그인, 권한(capabilities)
 └── src/
     ├── main.tsx, App.tsx        # 상단 바(모드 전환), 단축키
