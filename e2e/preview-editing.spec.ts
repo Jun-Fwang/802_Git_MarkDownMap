@@ -16,16 +16,16 @@ async function openDoc(page: Page) {
   await page.locator(EDITOR).click();
   await page.keyboard.insertText(DOC);
   await page.keyboard.press('Control+2');
-  await expect(page.locator('.preview-block')).toHaveCount(5);
+  await expect(page.locator('.preview-sub')).toHaveCount(5);
 }
 
-const editor = (page: Page) => page.locator('.preview-block.editing .ProseMirror');
+const editor = (page: Page) => page.locator('.editing .ProseMirror');
 /** Waits until the block editor has its caret in place. */
 /** The editor takes the browser's caret move (Home…) a moment after the key. */
 const settle = (page: Page) => page.waitForTimeout(150);
 
 async function ready(page: Page) {
-  await expect(page.locator('.preview-block.editing .block-editor[data-ready]')).toHaveCount(1);
+  await expect(page.locator('.editing .block-editor[data-ready]')).toHaveCount(1);
   // Right after it takes focus the editor ignores caret moves for a moment (~0.2 s).
   await page.waitForTimeout(400);
 }
@@ -34,7 +34,7 @@ test('one click edits a block, with the caret where it was clicked', async ({ pa
   await openDoc(page);
   // Click just before "뒷부분" and type: the text goes there.
   const word = page.locator('.preview-block p').getByText('뒷부분', { exact: false });
-  const box = (await page.locator('.preview-block', { hasText: '앞부분' }).boundingBox())!;
+  const box = (await page.locator('.preview-sub', { hasText: '앞부분' }).boundingBox())!;
   const at = await word.evaluate((p) => {
     const text = [...p.childNodes].find((n) => n.textContent?.includes('뒷부분'))!;
     const r = document.createRange();
@@ -57,7 +57,7 @@ test('one click edits a block, with the caret where it was clicked', async ({ pa
 
 test('dragging over text selects it instead of starting to edit', async ({ page }) => {
   await openDoc(page);
-  const block = page.locator('.preview-block', { hasText: '앞부분' });
+  const block = page.locator('.preview-sub', { hasText: '앞부분' });
   const box = (await block.boundingBox())!;
   await page.mouse.move(box.x + 12, box.y + box.height / 2);
   await page.mouse.down();
@@ -79,11 +79,11 @@ test('a block keeps its look while it is edited', async ({ page }) => {
     ['소제목', 'h2'],
     ['앞부분', 'p'],
   ] as const) {
-    const block = page.locator('.preview-block', { hasText: blockText });
-    const before = await look(`.preview-block:has-text("${blockText}") ${tag}`);
+    const block = page.locator('.preview-sub', { hasText: blockText });
+    const before = await look(`.preview-sub:has-text("${blockText}") ${tag}`);
     await block.click();
     await expect(editor(page)).toBeFocused();
-    const after = await look(`.preview-block.editing .ProseMirror ${tag}`);
+    const after = await look(`.editing .ProseMirror ${tag}`);
     expect(after).toEqual(before);
     await page.keyboard.press('Escape');
     await expect(editor(page)).toHaveCount(0);
@@ -92,7 +92,7 @@ test('a block keeps its look while it is edited', async ({ page }) => {
 
 test('"/ " at the start of a written line changes that line\'s format', async ({ page }) => {
   await openDoc(page);
-  await page.locator('.preview-block', { hasText: '앞부분' }).click();
+  await page.locator('.preview-sub', { hasText: '앞부분' }).click();
   await ready(page);
   await page.keyboard.press('Home');
   await settle(page);
@@ -112,7 +112,7 @@ test('"/ " at the start of a written line changes that line\'s format', async ({
 
   // A list item, chosen with the mouse.
   await page.keyboard.press('Control+2');
-  await page.locator('.preview-block', { hasText: '인용' }).click();
+  await page.locator('.preview-sub', { hasText: '인용' }).click();
   await ready(page);
   await page.keyboard.press('Home');
   await settle(page);
@@ -125,7 +125,7 @@ test('"/ " at the start of a written line changes that line\'s format', async ({
 
 test('Esc in the line-format menu closes the menu, not the editor', async ({ page }) => {
   await openDoc(page);
-  await page.locator('.preview-block', { hasText: '앞부분' }).click();
+  await page.locator('.preview-sub', { hasText: '앞부분' }).click();
   await ready(page);
   await page.keyboard.press('Home');
   await settle(page);
@@ -136,7 +136,7 @@ test('Esc in the line-format menu closes the menu, not the editor', async ({ pag
   await expect(editor(page)).toBeFocused();
 });
 
-test('every block shows a faint outline', async ({ page }) => {
+test('every heading section shows a faint outline', async ({ page }) => {
   await openDoc(page);
   const color = await page
     .locator('.preview-block')

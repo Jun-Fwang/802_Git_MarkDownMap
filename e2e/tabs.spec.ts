@@ -81,13 +81,13 @@ test('each tab keeps its own mode state and preview edits go to the right file',
   await openRow(page, 'README.md');
   // Start editing a block in README, then switch tabs: the edit lands in README.
   await page.locator('.preview-block').first().click();
-  await expect(page.locator('.preview-block.editing .ProseMirror')).toBeFocused();
+  await expect(page.locator('.editing .ProseMirror')).toBeFocused();
   await page.waitForTimeout(400);
   await page.keyboard.press('End');
   await page.waitForTimeout(150);
   await page.keyboard.type(' 끝');
   await tab(page, 'PRD.md').click();
-  await expect(page.locator('.preview-block.editing')).toHaveCount(0);
+  await expect(page.locator('.editing')).toHaveCount(0);
   await expect(tab(page, 'README.md')).toHaveClass(/dirty/);
   await expect(tab(page, 'PRD.md')).not.toHaveClass(/dirty/);
   await tab(page, 'README.md').click();

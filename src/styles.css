@@ -754,15 +754,20 @@ kbd {
   border-radius: 6px;
 }
 
-.preview-block > :first-child {
+.preview-block > :first-child,
+.preview-block > .preview-sub:first-child > :first-child {
   margin-top: 0;
 }
 
-.preview-block > :last-child {
+.preview-block > :last-child,
+.preview-block > .preview-sub:last-child > :last-child {
   margin-bottom: 0;
 }
 
-/* Keep the normal spacing between blocks (margins do not collapse through the wrapper). */
+/*
+ * Inside a section the blocks keep markdown's own spacing (their margins collapse through
+ * the plain .preview-sub wrappers), as in the section's editor, so nothing moves when it opens.
+ */
 .preview-block + .preview-block {
   margin-top: 0.6em;
 }
@@ -784,7 +789,7 @@ kbd {
 }
 
 /* Folding headings (PRD P-13): ▸/▾ in the margin left of the heading. */
-.preview-block.foldable {
+.preview-sub.foldable {
   position: relative;
 }
 
@@ -821,7 +826,7 @@ kbd {
   transform: rotate(-90deg);
 }
 
-.preview-block.foldable:hover .fold-toggle,
+.preview-sub.foldable:hover .fold-toggle,
 .fold-toggle[aria-expanded='false'],
 .fold-toggle:focus-visible {
   opacity: 1;
@@ -833,7 +838,7 @@ kbd {
 }
 
 /* A folded heading: how much it hides. */
-.preview-block[data-folded]::after {
+.preview-sub[data-folded]::after {
   content: '⋯ ' attr(data-folded) '개 블록 접힘';
   display: inline-block;
   margin-top: 2px;
@@ -954,7 +959,7 @@ kbd {
   font-size: 14px;
 }
 
-.preview-block:hover .callout-color-btn,
+.preview-sub:hover .callout-color-btn,
 .callout-color-btn:focus-visible {
   opacity: 0.85;
 }
@@ -966,13 +971,21 @@ kbd {
 }
 
 /* Editing a callout's content: the box stays around the editor. */
-.preview-block.editing.callout-editing {
+.preview-sub.editing {
+  margin-left: -6px;
+  margin-right: -6px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.preview-sub.editing.callout-editing {
   position: relative;
   padding: 8px 6px 8px 34px;
   background: color-mix(in srgb, var(--callout) var(--callout-tint), var(--bg));
 }
 
-.preview-block.editing.callout-editing::before {
+.preview-sub.editing.callout-editing::before {
   content: attr(data-icon);
   position: absolute;
   left: 12px;
@@ -982,7 +995,7 @@ kbd {
   line-height: 1.7;
 }
 
-.preview-block.editing.callout-editing .milkdown {
+.preview-sub.editing.callout-editing .milkdown {
   --crepe-color-background: transparent;
   background: transparent;
 }
@@ -1082,8 +1095,14 @@ kbd {
   line-height: 1.7;
 }
 
-/* As .preview-block: no outer margin on the first / last element (Crepe puts a virtual-cursor div first). */
-.block-editor .milkdown .ProseMirror > :is(:first-child, .prosemirror-virtual-cursor:first-child + *) {
+/*
+ * As .preview-block: no outer margin on the first / last element. Crepe puts a virtual-cursor
+ * div first, and while the editor starts a ProseMirror widget (the caret is placed then).
+ */
+.block-editor
+  .milkdown
+  .ProseMirror
+  > :is(:first-child, .prosemirror-virtual-cursor:first-child + *, .ProseMirror-widget:first-child + *) {
   margin-top: 0 !important;
 }
 

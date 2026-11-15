@@ -14,8 +14,8 @@ test('1. editing across the three modes loses nothing', async ({ page }) => {
 
   // Preview: edit one block in place.
   await page.keyboard.press('Control+2');
-  await page.locator('.preview-block', { hasText: '노드 미리보기' }).click();
-  await expect(page.locator('.preview-block.editing .ProseMirror')).toBeFocused();
+  await page.locator('.preview-sub', { hasText: '노드 미리보기' }).click();
+  await expect(page.locator('.editing .ProseMirror')).toBeFocused();
   await page.keyboard.press('End');
   await page.keyboard.type(' 수정');
   await page.keyboard.press('Escape');
@@ -65,7 +65,7 @@ test('2. dragging a node in the mind map moves the section in the markdown', asy
 test("3. the '/' menu in Preview changes the block type", async ({ page }) => {
   await openDemoFile(page, ['기획', 'PRD.md'], 'preview');
   await page.getByRole('button', { name: '+ 끝에 블록 추가' }).click();
-  await expect(page.locator('.preview-block.editing .ProseMirror')).toBeFocused();
+  await expect(page.locator('.editing .ProseMirror')).toBeFocused();
   await page.keyboard.type('/');
   const menu = page.locator('.milkdown-slash-menu');
   await expect(menu).toBeVisible();
@@ -90,8 +90,8 @@ test('5. saved files are plain markdown and untouched blocks stay byte-for-byte'
   const original = '# PRD\n\n## 목표\n- 메모장처럼 가벼운 편집기\n- 세 가지 모드\n';
 
   // Opening a block and closing it without changes must not touch the file (PRD P-9).
-  await page.locator('.preview-block', { hasText: '메모장처럼' }).click();
-  await expect(page.locator('.preview-block.editing .ProseMirror')).toBeFocused();
+  await page.locator('.preview-sub li', { hasText: '메모장처럼' }).click();
+  await expect(page.locator('.editing .ProseMirror')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.locator('.topbar-title')).not.toContainText('●');
 

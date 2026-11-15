@@ -18,7 +18,7 @@ export function selectionMarkdown(container: Element, text: string, blocks: Rend
   const range = sel.getRangeAt(0);
   if (!container.contains(range.commonAncestorContainer)) return null;
   const startEl = elementOf(range.startContainer);
-  if (startEl?.closest('.preview-block.editing')) return null;
+  if (startEl?.closest('.editing')) return null;
 
   const touched = [...container.querySelectorAll<HTMLElement>('[data-block]')].filter((el) => range.intersectsNode(el));
   const sources = touched

@@ -25,7 +25,7 @@ const callout = (page: Page) => page.locator('.preview-scroll .callout');
 const blockMenu = (page: Page) => page.getByRole('menu', { name: '블록 메뉴' });
 
 async function ready(page: Page) {
-  await expect(page.locator('.preview-block.editing .block-editor[data-ready]')).toHaveCount(1);
+  await expect(page.locator('.editing .block-editor[data-ready]')).toHaveCount(1);
   await page.waitForTimeout(400);
 }
 
@@ -50,8 +50,8 @@ test('selected blocks are grouped into one callout from the right-click menu, an
 }) => {
   await openDoc(page, '# 문서\n\n## 할 일\n\n첫 문단\n\n- 하나\n- 둘\n\n마지막 문단\n');
   // Select from "첫 문단" to "둘".
-  const from = (await page.locator('.preview-block', { hasText: '첫 문단' }).boundingBox())!;
-  const to = (await page.locator('.preview-block', { hasText: '하나' }).boundingBox())!;
+  const from = (await page.locator('.preview-sub', { hasText: '첫 문단' }).boundingBox())!;
+  const to = (await page.locator('.preview-sub', { hasText: '하나' }).boundingBox())!;
   await page.mouse.move(from.x + 12, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(to.x + 80, to.y + to.height - 8, { steps: 8 });
@@ -79,8 +79,8 @@ test('editing a callout edits only its content; the quote marks and color stay',
   await openDoc(page, '# 문서\n\n> [!note|green]\n> 안쪽 문단\n');
   await callout(page).getByText('안쪽 문단').click();
   await ready(page);
-  await expect(page.locator('.preview-block.editing')).toHaveAttribute('data-color', 'green');
-  await expect(page.locator('.preview-block.editing .ProseMirror')).not.toContainText('[!note');
+  await expect(page.locator('.editing')).toHaveAttribute('data-color', 'green');
+  await expect(page.locator('.editing .ProseMirror')).not.toContainText('[!note');
   await page.keyboard.press('End');
   await page.waitForTimeout(150);
   await page.keyboard.type(' 추가');
@@ -95,7 +95,7 @@ test('"/ " → 콜아웃 turns the block being edited into a callout; the menu a
   page,
 }) => {
   await openDoc(page, '# 문서\n\n바꿀 문단\n\n다른 문단\n');
-  await page.locator('.preview-block', { hasText: '바꿀 문단' }).click();
+  await page.locator('.preview-sub', { hasText: '바꿀 문단' }).click();
   await ready(page);
   await page.keyboard.press('Home');
   await page.waitForTimeout(150);
@@ -104,7 +104,7 @@ test('"/ " → 콜아웃 turns the block being edited into a callout; the menu a
   await expect(callout(page)).toHaveCount(1);
   await expect(callout(page)).toContainText('바꿀 문단');
 
-  await page.locator('.preview-block', { hasText: '다른 문단' }).click({ button: 'right' });
+  await page.locator('.preview-sub', { hasText: '다른 문단' }).click({ button: 'right' });
   await blockMenu(page).getByRole('menuitem', { name: '콜아웃으로 만들기' }).click();
   await expect(callout(page)).toHaveCount(2);
   expect(await source(page)).toBe('# 문서\n\n> [!note]\n> 바꿀 문단\n\n> [!note]\n> 다른 문단\n');

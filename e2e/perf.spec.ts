@@ -105,6 +105,6 @@ test('typing stays within 16 ms; a 1,000-node mind map opens and edits', async (
   // Preview of the same document.
   await page.keyboard.press('Control+2');
   const t2 = Date.now();
-  await expect(page.locator('.preview-block').nth(100)).toBeAttached({ timeout: 60_000 });
+  await expect(page.locator('.preview-sub').nth(100)).toBeAttached({ timeout: 60_000 });
   report('Preview 100K chars: open', `${Date.now() - t2} ms`);
 });
