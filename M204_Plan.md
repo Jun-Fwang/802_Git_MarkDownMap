@@ -270,4 +270,5 @@ interface OutlineNode {
 21. ✅ v0.1.5 릴리스: 5차 변경(Preview 제목 구역 편집)을 GitHub Releases에 올림
 22. ✅ v0.1.6 릴리스: Preview 편집 중 `Ctrl+B` 굵게 수정을 GitHub Releases에 올림
 23. ✅ 6차 (M206 2·3번): 사진 표시(PRD P-16) — `core/markdown/images.ts`(`resolveImagePath`: md 파일 기준 상대·절대·`file:`·`%20` 경로, `findWikiImages`·`wikiImageText`: `![[a.png|300]]`을 `<img data-wiki>`로), `app/localImages.ts`(`ImageBaseContext`로 문서 경로·연 폴더를 받아 디스크에서 읽어 blob URL로 바꿈, `![[…]]`은 연 폴더에서 이름으로 찾기, 못 찾으면 `image-missing`). Preview 블록·마인드맵 패널은 렌더 뒤 `<img>`의 src만 바꾸고, 편집기(Milkdown)는 이미지 노드뷰로 보여 줌(문서의 경로는 그대로). Rust `read_image`(이미지 확장자만 읽음). 탐색기 상위 폴더(PRD C-13) — ↑ 버튼, Rust `allow_parent_folder`(이미 열 수 있는 폴더의 위 폴더를 권한에 추가), 원래 폴더 펼침, `paths.parentPath`. 단위 테스트 +7, E2E `images-explorer-up` 2개
-24. ⏳ 남은 것: 자유 배치(M-15) 결정, 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0)
+24. ✅ v0.1.7 릴리스: 6차 변경(사진 표시, 탐색기 상위 폴더)을 GitHub Releases에 올림
+25. ⏳ 남은 것: 자유 배치(M-15) 결정, 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0)
