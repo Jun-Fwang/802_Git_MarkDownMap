@@ -31,7 +31,7 @@ async function openWith(page: Page, text: string) {
   await page.keyboard.insertText(text);
 }
 
-const block = (page: Page, text: string) => page.locator('.preview-scroll .preview-block', { hasText: text });
+const block = (page: Page, text: string) => page.locator('.preview-scroll .preview-sub', { hasText: text });
 const toggle = (page: Page, heading: string) =>
   page.locator('.preview-scroll').getByRole('button', { name: new RegExp(`^${heading} (접기|펼치기)$`) });
 
@@ -49,13 +49,13 @@ test('folding a heading hides its section up to the next heading of its level, s
   await expect(block(page, '### 에디터'.slice(4))).toHaveCount(0);
   await expect(block(page, '에디터 설명')).toHaveCount(0);
   await expect(block(page, '1주차')).toBeVisible();
-  await expect(page.locator('.preview-block[data-folded="3"]')).toContainText('기능');
+  await expect(page.locator('.preview-sub[data-folded="3"]')).toContainText('기능');
   // Clicking the button does not open the heading for editing.
-  await expect(page.locator('.preview-block.editing')).toHaveCount(0);
+  await expect(page.locator('.editing')).toHaveCount(0);
 
   await toggle(page, '기능').click();
   await expect(block(page, '에디터 설명')).toBeVisible();
-  await expect(page.locator('.preview-block[data-folded]')).toHaveCount(0);
+  await expect(page.locator('.preview-sub[data-folded]')).toHaveCount(0);
 });
 
 test('the toolbar folds all, unfolds all, and shows headings down to a level', async ({ page }) => {
@@ -64,7 +64,7 @@ test('the toolbar folds all, unfolds all, and shows headings down to a level', a
   const tools = page.getByRole('toolbar', { name: '제목 접기' });
 
   await tools.getByRole('button', { name: '모두 접기' }).click();
-  await expect(page.locator('.preview-scroll .preview-block')).toHaveCount(4); // # 프로젝트, 소개, ## 기능, ## 일정
+  await expect(page.locator('.preview-scroll .preview-sub')).toHaveCount(4); // # 프로젝트, 소개, ## 기능, ## 일정
   await tools.getByRole('button', { name: '###까지' }).click();
   await expect(block(page, '기능 설명')).toBeVisible();
   await expect(block(page, '에디터 설명')).toHaveCount(0);
@@ -92,7 +92,7 @@ test('folds are shared with the mind map, live when both are on screen', async (
   const leftBox = (await left.boundingBox())!;
   await page.mouse.click(leftBox.x + leftBox.width / 2, leftBox.y + leftBox.height - 30);
   await page.keyboard.press('Control+2');
-  await expect(left.locator('.preview-block[data-folded]')).toHaveCount(1);
+  await expect(left.locator('.preview-sub[data-folded]')).toHaveCount(1);
 
   await left.getByRole('button', { name: '기능 펼치기' }).click();
   await expect(right.locator('foreignObject .mm-node', { hasText: '에디터' })).toBeVisible();
@@ -115,5 +115,5 @@ test('opening the preview at a place inside a folded section unfolds it', async 
   await page.waitForTimeout(200);
   await page.keyboard.press('Control+2');
   await expect(block(page, '기능 설명 40')).toHaveCount(1);
-  await expect(page.locator('.preview-block[data-folded]')).toHaveCount(0);
+  await expect(page.locator('.preview-sub[data-folded]')).toHaveCount(0);
 });

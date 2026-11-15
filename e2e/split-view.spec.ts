@@ -70,8 +70,8 @@ test('each side has its own mode; the toolbar and shortcuts follow the side work
   await expect(right(page).locator('.mindmap')).toBeVisible();
 
   // An edit in the left preview shows in the right mind map.
-  await left(page).locator('.preview-block', { hasText: '메모장처럼' }).click();
-  await expect(left(page).locator('.preview-block.editing .block-editor[data-ready]')).toHaveCount(1);
+  await left(page).locator('.preview-sub li', { hasText: '메모장처럼' }).click();
+  await expect(left(page).locator('.editing .block-editor[data-ready]')).toHaveCount(1);
   await page.waitForTimeout(400);
   await page.keyboard.press('End');
   await page.waitForTimeout(150);

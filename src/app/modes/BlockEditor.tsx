@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { Crepe } from '@milkdown/crepe';
 import { editorViewCtx, remarkStringifyOptionsCtx } from '@milkdown/kit/core';
 import { Selection, TextSelection } from '@milkdown/kit/prose/state';
+import type { EditorView } from '@milkdown/kit/prose/view';
 import { $prose } from '@milkdown/kit/utils';
 import '@milkdown/crepe/theme/common/style.css';
 import { detectStyle } from '../../core/markdown/blocks';
@@ -17,14 +18,22 @@ export interface BlockEditorHandle {
 interface BlockEditorProps {
   /** Markdown source of the block being edited. */
   source: string;
-  /** Screen point that was clicked to start editing: the caret goes there (end of the block if absent). */
+  /**
+   * Point that was clicked to start editing, relative to the top-left of what was clicked
+   * (where this editor now is): the caret goes there (end of the block if absent).
+   */
   caret?: { x: number; y: number };
+  /** Height of what was clicked: kept until the editor is ready, so the page does not jump. */
+  holdHeight?: number;
   /** Called exactly once when editing ends: what the editor produced at the start and at the end. */
   onCommit: (initial: string, final: string) => void;
   /** The user asked to stop editing (Esc, Ctrl+Enter, click outside). */
   onRequestClose: () => void;
-  /** "/ " menu → 콜아웃: the block's current markdown, to be made a callout (PRD P-14). */
-  onMakeCallout?: (markdown: string) => void;
+  /**
+   * "/ " menu → 콜아웃 (PRD P-14): ends editing; what the editor produced at the start, its
+   * markdown now, and which top-level block the caret is in (that block becomes a callout).
+   */
+  onMakeCallout?: (initial: string, current: string, blockIndex: number) => void;
   handle: Ref<BlockEditorHandle>;
 }
 
@@ -32,7 +41,15 @@ interface BlockEditorProps {
  * WYSIWYG editor (Milkdown Crepe) for one preview block (PRD P-2 ~ P-6):
  * `/` slash menu, markdown shortcuts while typing, floating format toolbar.
  */
-export function BlockEditor({ source, caret, onCommit, onRequestClose, onMakeCallout, handle }: BlockEditorProps) {
+export function BlockEditor({
+  source,
+  caret,
+  holdHeight,
+  onCommit,
+  onRequestClose,
+  onMakeCallout,
+  handle,
+}: BlockEditorProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const crepeRef = useRef<Crepe | null>(null);
   const initialRef = useRef<string | null>(null);
@@ -88,10 +105,11 @@ export function BlockEditor({ source, caret, onCommit, onRequestClose, onMakeCal
         ctx.update(remarkStringifyOptionsCtx, (prev) => ({ ...prev, ...detectStyle(source) })),
       );
       const calloutItem = {
-        label: '콜아웃 (블록 전체)',
-        apply: () => {
+        label: '콜아웃',
+        apply: (view: EditorView) => {
           const md = crepeRef.current?.getMarkdown();
-          if (md !== undefined) onCalloutRef.current?.(md);
+          const index = view.state.selection.$from.index(0);
+          if (md !== undefined) onCalloutRef.current?.(initialRef.current ?? '', md, index);
         },
       };
       crepe.editor.use($prose(() => formatMenuPlugin(onCalloutRef.current ? [calloutItem] : [])));
@@ -102,15 +120,29 @@ export function BlockEditor({ source, caret, onCommit, onRequestClose, onMakeCal
         initialRef.current = created.getMarkdown();
         // Caret where the block was clicked (the editor looks like the preview, so the
         // point lands on the same text), else at the end; typing works right away.
-        created.editor.action((ctx) => {
-          const view = ctx.get(editorViewCtx);
-          const hit = caret ? view.posAtCoords({ left: caret.x, top: caret.y }) : null;
-          const selection = hit ? TextSelection.near(view.state.doc.resolve(hit.pos)) : Selection.atEnd(view.state.doc);
-          view.dispatch(view.state.tr.setSelection(selection));
-          view.focus();
-        });
-        // Caret placed: typing goes where the user clicked (tests wait for this).
-        rootRef.current?.setAttribute('data-ready', '');
+        // Placed two frames later: Crepe's list items put back the selection they saw when
+        // they were drawn (the start) on the next frame, which would undo it.
+        const place = () =>
+          created.editor.action((ctx) => {
+            if (!alive) return;
+            const view = ctx.get(editorViewCtx);
+            const root = rootRef.current;
+            const box = root?.getBoundingClientRect();
+            const hit =
+              caret && box ? view.posAtCoords({ left: box.left + caret.x, top: box.top + caret.y }) : null;
+            const selection = hit
+              ? TextSelection.near(view.state.doc.resolve(hit.pos))
+              : Selection.atEnd(view.state.doc);
+            // The click left a browser selection in the preview it replaced; the editor
+            // would read it back on focus.
+            window.getSelection()?.removeAllRanges();
+            view.focus();
+            view.dispatch(view.state.tr.setSelection(selection));
+            // Caret placed: typing goes where the user clicked (tests wait for this).
+            root?.style.removeProperty('min-height');
+            root?.setAttribute('data-ready', '');
+          });
+        requestAnimationFrame(() => requestAnimationFrame(place));
       });
     }, 0);
     return () => {
@@ -150,7 +182,9 @@ export function BlockEditor({ source, caret, onCommit, onRequestClose, onMakeCal
     };
   }, []);
 
-  return <div className="block-editor" ref={rootRef} />;
+  return (
+    <div className="block-editor" ref={rootRef} style={holdHeight ? { minHeight: holdHeight } : undefined} />
+  );
 }
 
 const CREPE_KOREAN = {
