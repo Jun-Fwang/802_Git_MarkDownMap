@@ -37,9 +37,11 @@ export default function App() {
   useEffect(() => store(THEME_KEY, theme), [theme]);
 
   // Ctrl+B: explorer (as in VS Code). The mode shortcuts belong to the focused side (Workspace).
+  // Inside a Preview block editor Ctrl+B is bold, so it is left to the editor there.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      if ((e.target as Element | null)?.closest?.('.block-editor')) return;
       if (e.key.toLowerCase() === 'b') {
         e.preventDefault();
         setExplorerVisible((v) => !v);
