@@ -196,3 +196,28 @@ test('copying from the preview gives markdown', async ({ page, context }) => {
   await select('굵게', '뒷부');
   expect(await copy()).toBe('**굵게** 뒷부');
 });
+
+test('Ctrl+B makes text bold while editing in the preview; elsewhere it toggles the explorer', async ({ page }) => {
+  await openDoc(page);
+  const workspace = page.locator('.workspace');
+  await expect(workspace).not.toHaveClass(/explorer-hidden/);
+
+  // In the block editor: bold, and the explorer stays.
+  await page.locator('.preview-sub').getByText('뒷부분', { exact: false }).click();
+  await ready(page);
+  await page.keyboard.press('End');
+  await settle(page);
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Control+b');
+  await expect(editor(page).locator('strong', { hasText: '뒷부분' })).toHaveCount(1);
+  await expect(workspace).not.toHaveClass(/explorer-hidden/);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+1');
+  expect(await sourceText(page)).toContain('**뒷부분**');
+
+  // Outside it: the explorer.
+  await page.keyboard.press('Control+b');
+  await expect(workspace).toHaveClass(/explorer-hidden/);
+  await page.keyboard.press('Control+b');
+  await expect(workspace).not.toHaveClass(/explorer-hidden/);
+});

@@ -72,8 +72,18 @@ test('a click edits the whole section; headings, text and lists are selected and
   await expect(editor(page).locator('li')).toHaveCount(2);
 
   // Select from the start of "기능 설명" to the end of "편집" and delete it.
-  await page.keyboard.press('Home');
-  await page.waitForTimeout(100);
+  // (Home until the caret is at the line start: right after opening, the editor may still miss a key.)
+  const caretAt = () =>
+    page.evaluate(() => {
+      const s = window.getSelection()!;
+      return `${s.anchorNode?.textContent}@${s.anchorOffset}`;
+    });
+  await expect
+    .poll(async () => {
+      await page.keyboard.press('Home');
+      return caretAt();
+    })
+    .toBe('기능 설명@0');
   for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowDown');
   await page.keyboard.press('Shift+End');
   await page.keyboard.press('Backspace');
