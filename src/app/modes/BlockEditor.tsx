@@ -1,11 +1,14 @@
-import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
+import { useContext, useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { Crepe } from '@milkdown/crepe';
 import { editorViewCtx, remarkStringifyOptionsCtx } from '@milkdown/kit/core';
 import { Selection, TextSelection } from '@milkdown/kit/prose/state';
 import type { EditorView } from '@milkdown/kit/prose/view';
-import { $prose } from '@milkdown/kit/utils';
+import { imageSchema } from '@milkdown/kit/preset/commonmark';
+import { $prose, $view } from '@milkdown/kit/utils';
 import '@milkdown/crepe/theme/common/style.css';
 import { detectStyle } from '../../core/markdown/blocks';
+import { isRemoteSrc } from '../../core/markdown/images';
+import { ImageBaseContext, localImageUrl, type ImageBase } from '../localImages';
 import { formatMenuPlugin } from './formatMenu';
 
 export interface BlockEditorHandle {
@@ -57,6 +60,7 @@ export function BlockEditor({
   const onCommitRef = useRef(onCommit);
   const onCloseRef = useRef(onRequestClose);
   const onCalloutRef = useRef(onMakeCallout);
+  const imageBase = useContext(ImageBaseContext);
   useEffect(() => {
     onCommitRef.current = onCommit;
     onCloseRef.current = onRequestClose;
@@ -113,6 +117,7 @@ export function BlockEditor({
         },
       };
       crepe.editor.use($prose(() => formatMenuPlugin(onCalloutRef.current ? [calloutItem] : [])));
+      crepe.editor.use(localImageView(imageBase));
       crepeRef.current = crepe;
       const created = crepe;
       void created.create().then(() => {
@@ -217,3 +222,23 @@ const CREPE_KOREAN = {
     },
   },
 };
+
+/**
+ * Images in the editor show the file next to the markdown (PRD P-16). The editor's
+ * document keeps `src` as written; only the shown <img> gets the loaded picture.
+ */
+function localImageView(base: ImageBase) {
+  return $view(imageSchema.node, () => (node) => {
+    const img = document.createElement('img');
+    const src = String(node.attrs.src ?? '');
+    img.alt = String(node.attrs.alt ?? '');
+    if (node.attrs.title) img.title = String(node.attrs.title);
+    if (isRemoteSrc(src)) img.src = src;
+    else
+      void localImageUrl(src, false, base).then((url) => {
+        if (url) img.src = url;
+        else img.classList.add('image-missing');
+      });
+    return { dom: img, ignoreMutation: () => true };
+  });
+}

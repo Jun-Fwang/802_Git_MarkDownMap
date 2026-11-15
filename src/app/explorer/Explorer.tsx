@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { joinPath } from '../../core/fs/paths';
+import { joinPath, parentPath } from '../../core/fs/paths';
 import { baseName, fileSystem, type FsEntry } from '../../core/fs';
 import { isMarkdownFile, normalizeNewFileName, sortEntries } from '../../core/explorer/entries';
 import { Icon } from '../Icon';
@@ -19,6 +19,10 @@ interface ExplorerProps {
   rootPath: string | null;
   selectedPath: string | null;
   onOpenFolder: () => void;
+  /** Make the folder above the open one the explorer's top (PRD C-13). */
+  onGoUp: () => void;
+  /** Folders shown expanded when this root opens (the folder we came up from). */
+  initialExpanded?: readonly string[];
   onSelectFile: (path: string) => void;
   /** Bump to re-read the open folders (e.g. after a file was saved into the tree). */
   version: number;
@@ -28,9 +32,18 @@ interface ExplorerProps {
  * VS Code-like file tree. Folder contents are read lazily, only when a folder
  * is expanded, so opening a huge folder stays fast.
  */
-export function Explorer({ hidden, rootPath, selectedPath, onOpenFolder, onSelectFile, version }: ExplorerProps) {
+export function Explorer({
+  hidden,
+  rootPath,
+  selectedPath,
+  onOpenFolder,
+  onGoUp,
+  initialExpanded = [],
+  onSelectFile,
+  version,
+}: ExplorerProps) {
   const [listings, setListings] = useState<Map<string, Listing>>(new Map());
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(initialExpanded));
 
   // A folder with no entry in `listings` renders as "loading" until its read resolves.
   const load = (path: string) => {
@@ -42,12 +55,16 @@ export function Explorer({ hidden, rootPath, selectedPath, onOpenFolder, onSelec
   useEffect(() => {
     if (!rootPath) return;
     let alive = true;
-    void readListing(rootPath).then((listing) => {
-      if (alive) setListings((prev) => new Map(prev).set(rootPath, listing));
-    });
+    for (const path of [rootPath, ...initialExpanded]) {
+      void readListing(path).then((listing) => {
+        if (alive) setListings((prev) => new Map(prev).set(path, listing));
+      });
+    }
     return () => {
       alive = false;
     };
+    // initialExpanded: only when this root opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rootPath]);
 
   const toggleFolder = (path: string) => {
@@ -191,6 +208,15 @@ export function Explorer({ hidden, rootPath, selectedPath, onOpenFolder, onSelec
       <div className="explorer-header">
         <span>탐색기</span>
         <div className="explorer-actions">
+          <button
+            className="icon-btn"
+            onClick={onGoUp}
+            title={rootPath && parentPath(rootPath) ? `상위 폴더로 (${parentPath(rootPath)})` : '상위 폴더로'}
+            aria-label="상위 폴더로"
+            disabled={!rootPath || !parentPath(rootPath)}
+          >
+            <Icon name="arrow-up" />
+          </button>
           <button className="icon-btn" onClick={onOpenFolder} title="폴더 열기">
             <Icon name="folder-plus" />
           </button>

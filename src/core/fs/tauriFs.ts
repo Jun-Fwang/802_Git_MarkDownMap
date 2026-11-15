@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { exists, readDir, readTextFile, stat, writeTextFile } from '@tauri-apps/plugin-fs';
 import { joinPath } from './paths';
@@ -47,5 +48,14 @@ export const tauriFs: FileSystem = {
 
   async isDirectory(path) {
     return (await stat(path)).isDirectory;
+  },
+
+  // Rust commands (src-tauri/src/lib.rs).
+  async readImage(path) {
+    return new Uint8Array(await invoke<ArrayBuffer>('read_image', { path }));
+  },
+
+  parentFolder(path) {
+    return invoke<string | null>('allow_parent_folder', { path });
   },
 };

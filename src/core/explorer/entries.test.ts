@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryFs, demoTree } from '../fs/memoryFs';
-import { baseName, joinPath } from '../fs/paths';
+import { baseName, joinPath, parentPath } from '../fs/paths';
 import { isMarkdownFile, normalizeNewFileName, sortEntries } from './entries';
 
 describe('sortEntries', () => {
@@ -74,5 +74,18 @@ describe('memory fs exists', () => {
     expect(await fs.exists('/demo/README.md')).toBe(true);
     expect(await fs.exists('/demo/기획')).toBe(true);
     expect(await fs.exists('/demo/없음.md')).toBe(false);
+  });
+});
+
+describe('parentPath', () => {
+  it('goes one folder up, stopping at the top', () => {
+    expect(parentPath(String.raw`C:\notes\기획`)).toBe(String.raw`C:\notes`);
+    expect(parentPath(String.raw`C:\notes\ `.trim())).toBe(String.raw`C:\ `.trim());
+    expect(parentPath(String.raw`C:\ `.trim())).toBeNull();
+    expect(parentPath(String.raw`\\server\share\a`)).toBe(String.raw`\\server\share`);
+    expect(parentPath(String.raw`\\server\share`)).toBeNull();
+    expect(parentPath('/demo/기획')).toBe('/demo');
+    expect(parentPath('/demo')).toBe('/');
+    expect(parentPath('/')).toBeNull();
   });
 });

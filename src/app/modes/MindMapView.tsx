@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import MindMap, { type MindMapNodeInstance } from 'simple-mind-map';
 import Drag from 'simple-mind-map/src/plugins/Drag.js';
 import './svgFastTranslate';
@@ -16,6 +16,7 @@ import {
   type TreeOpResult,
 } from '../../core/treeOps/treeOps';
 import { isTextInput } from '../dom';
+import { ImageBaseContext, showLocalImages, type ImageBase } from '../localImages';
 import { Icon } from '../Icon';
 import { BlockList, type EditFlushHandle } from './BlockList';
 import { notifyCollapsed, type MindMapViewState, type PanelSize } from './mindMapViewState';
@@ -188,9 +189,10 @@ export function MindMapView({
 
   // Latest values for the library callbacks, which are registered once.
   const themeRef = useRef<MindMapThemeName>(readMindMapTheme());
-  const latest = useRef({ text, outline, nodesById, keys, fileName, onEdit, onAnchorChange, getInitialAnchor, dark });
+  const imageBase = useContext(ImageBaseContext);
+  const latest = useRef({ text, outline, nodesById, keys, fileName, onEdit, onAnchorChange, getInitialAnchor, dark, imageBase });
   useEffect(() => {
-    latest.current = { text, outline, nodesById, keys, fileName, onEdit, onAnchorChange, getInitialAnchor, dark };
+    latest.current = { text, outline, nodesById, keys, fileName, onEdit, onAnchorChange, getInitialAnchor, dark, imageBase };
   });
 
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -488,6 +490,7 @@ export function MindMapView({
             onTogglePanel: (id) => togglePanelRef.current(id),
             onResizePanel: (id, size) => resizePanelRef.current(id, size),
             onFullscreen: (id) => setFullscreen(latest.current.keys.get(id) ?? null),
+            imageBase: () => latest.current.imageBase,
           }),
         // The library's own width handles (invisible 4 px strips on a node's sides) only
         // widen the node box, never its custom HTML: a panel's content stayed narrow
@@ -989,6 +992,8 @@ interface NodeActions {
   onResizePanel: (id: string, size: PanelSize | null) => void;
   /** Open the panel's section over the whole window. */
   onFullscreen: (id: string) => void;
+  /** Where the document's file is, for its local images (PRD P-16). */
+  imageBase: () => ImageBase;
 }
 
 // Limits for a resized preview panel (CSS pixels at 100% zoom).
@@ -1099,6 +1104,7 @@ function createPanelContent(node: MindMapNodeInstance, html: string, actions: No
   const body = document.createElement('div');
   body.className = 'markdown-body mm-panel-body';
   body.innerHTML = html; // rendered by remark-rehype without raw HTML (safe)
+  showLocalImages(body, actions.imageBase());
   // Inside the panel: scroll and select text instead of dragging the node or zooming the map.
   body.addEventListener('mousedown', (e) => e.stopPropagation());
   body.addEventListener('dblclick', (e) => e.stopPropagation());
