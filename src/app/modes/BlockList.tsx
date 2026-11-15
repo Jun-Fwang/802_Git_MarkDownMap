@@ -1,4 +1,4 @@
-import { useCallback, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { blockEdit, renderBlocks, type RenderedBlock } from '../../core/markdown/blocks';
 import {
   buildCallout,
@@ -14,6 +14,7 @@ import { headingLevels, sectionEdit, splitSections, wrapBlockInCallout, type Sec
 import type { FoldState } from '../../core/outline/fold';
 import type { Range } from '../../core/outline/outline';
 import type { TextEdit } from '../../core/treeOps/treeOps';
+import { ImageBaseContext, showLocalImages } from '../localImages';
 import { openExternal } from '../platform';
 import { BlockEditor, type BlockEditorHandle } from './BlockEditor';
 import { BlockMenu, type BlockMenuState } from './BlockMenu';
@@ -92,6 +93,11 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
   const [editing, setEditing] = useState<Editing | null>(null);
   const editorRef = useRef<BlockEditorHandle>(null);
   const articleRef = useRef<HTMLElement>(null);
+  // Images next to the markdown file (PRD P-16): after every render, as blocks are redrawn.
+  const imageBase = useContext(ImageBaseContext);
+  useEffect(() => {
+    if (articleRef.current) showLocalImages(articleRef.current, imageBase);
+  });
   /** Where a left-button press started (screen, and relative to what was pressed), on what, in which text. */
   const pressed = useRef<{
     x: number;

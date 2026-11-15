@@ -8,7 +8,7 @@
 
 | 영역 | 사용 기술 |
 | :-- | :-- |
-| 데스크톱 셸 | Tauri 2 (Rust) — 플러그인: `fs`, `persisted-scope`, `dialog`, `opener` |
+| 데스크톱 셸 | Tauri 2 (Rust) — 플러그인: `fs`, `persisted-scope`, `dialog`, `opener` · 앱 명령: `read_image`(사진 읽기), `allow_parent_folder`(탐색기 상위 폴더) |
 | UI | React 19 + TypeScript + Vite |
 | Editor | CodeMirror 6 (`@codemirror/lang-markdown`) |
 | 파싱·렌더링 | unified / remark (`remark-parse`, `remark-gfm`, `remark-rehype`), mdast/hast 유틸 |
@@ -31,11 +31,12 @@
     │   ├── TabBar.tsx           # 파일 탭 (전환·닫기·순서 이동·분할)
     │   ├── explorer/            # 탐색기 사이드바, 폭 조절
     │   ├── modes/               # EditorView / PreviewView(BlockEditor·BlockMenu) / MindMapView, 테마·제스처
+    │   ├── localImages.ts       # md 옆 사진을 디스크에서 읽어 보여 주기 (PRD P-16)
     │   ├── platform.ts, theme.ts, dom.ts
     ├── core/                    # UI 없는 순수 로직 (단위 테스트 집중)
     │   ├── fs/                  # FileSystem 추상화: tauriFs(실제) / memoryFs(브라우저 데모), 드롭 처리
     │   ├── explorer/            # 항목 정렬·필터
-    │   ├── markdown/            # 파싱, 렌더링, 블록 분할, 콜아웃, HTML → 마크다운
+    │   ├── markdown/            # 파싱, 렌더링, 블록 분할, 콜아웃, 사진 경로, HTML → 마크다운
     │   ├── outline/             # 마크다운 → OutlineTree, 접기, 탐색, 노드 스타일 주석
     │   └── treeOps/             # 트리 조작 → 원문 텍스트 변경
     └── types/

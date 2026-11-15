@@ -24,4 +24,11 @@ export interface FileSystem {
   exists(path: string): Promise<boolean>;
   /** True for a folder, false for a file (throws if the path does not exist or is not allowed). */
   isDirectory(path: string): Promise<boolean>;
+  /** Bytes of an image file (only image files can be read this way). */
+  readImage(path: string): Promise<Uint8Array>;
+  /**
+   * The folder above an open folder, made readable (explorer "up" button);
+   * null at the top (drive root).
+   */
+  parentFolder(path: string): Promise<string | null>;
 }

@@ -537,6 +537,18 @@ kbd {
   max-width: 100%;
 }
 
+/* A local image that could not be found (PRD P-16): a small dashed box with its alt text. */
+.markdown-body img.image-missing,
+.block-editor img.image-missing {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
 /* MindMap */
 .mindmap {
   position: relative;

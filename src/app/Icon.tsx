@@ -8,6 +8,7 @@ const PATHS: Record<string, string> = {
   file: 'M3.5 1.5h6l3 3v10h-9zM9.5 1.5v3h3',
   markdown: 'M3.5 1.5h6l3 3v10h-9zM9.5 1.5v3h3M5 12V8.5l1.5 1.5L8 8.5V12M10 8.5V12M9 11l1 1 1-1',
   refresh: 'M13 8a5 5 0 11-1.5-3.5M13 2.5v2.5h-2.5',
+  'arrow-up': 'M8 13.5V2.5M3.5 7L8 2.5 12.5 7',
   collapse: 'M2.5 2.5h11v11h-11zM5.5 8h5',
   sidebar: 'M1.5 2.5h13v11h-13zM6 2.5v11',
   fit: 'M2 5.5V2h3.5M10.5 2H14v3.5M14 10.5V14h-3.5M5.5 14H2v-3.5',

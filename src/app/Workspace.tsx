@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { baseName, fileSystem, isDesktop } from '../core/fs';
 import { classifyDropped } from '../core/fs/drop';
 import { Explorer } from './explorer/Explorer';
+import { ImageBaseContext } from './localImages';
 import { SidebarResizer } from './explorer/SidebarResizer';
 import { useSidebarWidth } from './explorer/sidebarWidth';
 import { isTextInput } from './dom';
@@ -312,7 +313,24 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
 
   const openFolder = async () => {
     const picked = await fileSystem.pickFolder();
-    if (picked) setRootPath(picked);
+    if (picked) {
+      setExpandOnOpen([]);
+      setRootPath(picked);
+    }
+  };
+
+  /** Explorer "up" (PRD C-13): the folder above becomes the top, with the one we left open. */
+  const [expandOnOpen, setExpandOnOpen] = useState<string[]>([]);
+  const goUp = async () => {
+    if (!rootPath) return;
+    try {
+      const parent = await fileSystem.parentFolder(rootPath);
+      if (!parent) return;
+      setExpandOnOpen([rootPath]);
+      setRootPath(parent);
+    } catch (err) {
+      console.warn('상위 폴더를 열 수 없습니다', err);
+    }
   };
 
   /** The open document for `path`, or a new one being read. */
@@ -495,7 +513,10 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
         }
         setDropActive(false);
         const { folder, file, skipped } = await classifyDropped(event.paths, fileSystem);
-        if (folder) setRootPath(folder);
+        if (folder) {
+          setExpandOnOpen([]);
+          setRootPath(folder);
+        }
         if (file) await openFileRef.current(file);
         if (!folder && !file) setNotice('폴더나 마크다운(.md) 파일만 열 수 있습니다');
         else if (skipped.length) setNotice(`${skipped.length}개 항목은 열 수 없어 건너뛰었습니다`);
@@ -842,6 +863,8 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
           rootPath={rootPath}
           selectedPath={doc?.path ?? null}
           onOpenFolder={openFolder}
+          onGoUp={() => void goUp()}
+          initialExpanded={expandOnOpen}
           onSelectFile={openFile}
           version={explorerVersion}
         />
@@ -891,7 +914,8 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
                 )}
                 <div className="document-body">
                   {paneDoc?.status === 'ok' ? (
-                    <>
+                    // Images are found next to this document's file (PRD P-16).
+                    <ImageBaseContext.Provider value={{ docPath: paneDoc.path, rootPath }}>
                       {/* The other side already shows this document's editor: a mirror of it here. */}
                       {pane.mode === 'editor' && owner !== pane.id && source && (
                         <MirrorEditor
@@ -928,7 +952,7 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
                           viewState={mindMapState(paneDoc.id)}
                         />
                       )}
-                    </>
+                    </ImageBaseContext.Provider>
                   ) : paneDoc?.status === 'loading' ? (
                     <div className="document-note">불러오는 중…</div>
                   ) : paneDoc?.status === 'error' ? (
