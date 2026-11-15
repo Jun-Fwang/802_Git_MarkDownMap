@@ -4,6 +4,11 @@
 
 ---
 
+## [2026-11-15] v0.1.6 릴리스
+
+### Changed
+- 버전 0.1.5 → 0.1.6 (Preview 편집 중 `Ctrl+B` 굵게 수정 포함), GitHub Releases에 설치 파일·포터블 실행 파일 게시.
+
 ## [2026-11-15] Preview 편집 중 Ctrl+B 굵게
 
 ### Fixed
