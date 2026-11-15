@@ -267,4 +267,5 @@ interface OutlineNode {
 18. ✅ 4차 PR E (콜아웃, PRD P-14): `core/markdown/callout.ts` — 원문 읽기·다시 쓰기(`parseCalloutSource`, `buildCallout`, `wrapInCallout`, `unwrapCallout`, `setCalloutColor`)와 remark-rehype `blockquote` 처리기(첫 줄이 `[!종류|색]`이면 아이콘·제목·본문 박스, 아니면 기본 인용). Preview와 마인드맵 패널 렌더링 모두 사용. 편집은 안쪽 내용만 Crepe에 넣고 저장할 때 `> `·표시를 다시 붙임. 우클릭 메뉴 `BlockMenu`(선택 블록 묶기·만들기·색·해제), 🎨 버튼, `/ ` 메뉴 항목(`formatMenuPlugin(extra)`, 편집기는 `cancel()` 후 블록 전체를 바꿈). 색 9개는 CSS 변수 `--callout` + `--callout-tint`(라이트 16%, 다크 26%). E2E `callout` 4개
 19. ✅ v0.1.4 릴리스: 4차 변경(제목 접기, 콜아웃)을 GitHub Releases에 올림
 20. ✅ 5차 (Preview 제목 구역 편집, PRD P-15): `core/markdown/sections.ts` — `headingLevels`(루트 제외 제목 단계), `splitSections`(가장 높은 단계 제목마다 구역, 숨은 블록에서 끊음), `sectionEdit`(편집 전후 최상위 블록을 LCS로 맞춰 같은 블록은 원문 그대로, 바뀐 블록만 교체 + 바뀐 부분만 TextEdit), `unescapeCalloutMarkers`, `wrapBlockInCallout`. `BlockList`는 구역(`.preview-block[data-section]`) 안에 블록(`.preview-sub[data-block]`)을 그려 접기·콜아웃·복사·우클릭은 블록 단위 그대로. 구역 안 블록은 마크다운 기본 간격을 써서 편집기와 위치가 같음. 커서 위치: Crepe 목록 항목이 다음 프레임에 처음 선택을 되돌려 놓아(목록이 있으면 커서가 맨 앞으로 가던 원인) 두 프레임 뒤에 커서를 놓고, 편집기 시작 시 맨 앞 위젯 때문에 생기던 첫 제목 여백도 없앰. 속도(개발 모드): 300블록 구역 열기 0.32초. E2E `preview-sections` 6개
-21. ⏳ 남은 것: 자유 배치(M-15) 결정, 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0)
+21. ✅ v0.1.5 릴리스: 5차 변경(Preview 제목 구역 편집)을 GitHub Releases에 올림
+22. ⏳ 남은 것: 자유 배치(M-15) 결정, 직접 사용해 보며 피드백 반영, 버전 정하기(v1.0)
