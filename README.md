@@ -9,15 +9,16 @@
 
 ## 실행 / 설치
 
-레포를 받은 폴더(최상위)에서 둘 중 하나를 더블클릭하세요. 둘 다 [Releases](https://github.com/Jun-Fwang/102_Git_MarkDownMap/releases)에서 최신 버전을 받아 SHA-256을 확인합니다.
+레포를 받은 폴더(최상위)에서 둘 중 하나를 더블클릭하세요. 둘 다 [Releases](https://github.com/Jun-Fwang/802_Git_MarkDownMap/releases)에서 최신 버전을 받아 SHA-256을 확인합니다.
 
 | 파일 | 하는 일 |
 |---|---|
-| **`MarkDownMap_Run.bat`** | **설치 없이 실행.** 최신 실행 파일을 레포의 `portable\` 폴더(Git에는 안 올라감)에 받아 바로 실행합니다. 이미 최신 버전이 있으면 받지 않고 바로 실행하고, 인터넷/로그인이 안 되면 받아 둔 버전으로 실행합니다. 지울 때는 `portable\` 폴더만 지우면 됩니다. |
+| **`MarkDownMap_Run.bat`** | **설치 없이 실행.** 최신 실행 파일을 레포의 `portable\` 폴더(Git에는 안 올라감)에 받아 바로 실행합니다. 이미 최신 버전이 있으면 받지 않고 바로 실행하고, 인터넷이 안 되면 받아 둔 버전으로 실행합니다. 지울 때는 `portable\` 폴더만 지우면 됩니다. |
 | `MarkDownMap_Install.bat` | 최신 설치 파일을 받아 설치 프로그램을 실행합니다(시작 메뉴에 등록, 제거는 Windows 설정의 앱 목록에서). |
 
-- 레포가 private이라 이 PC의 GitHub 로그인 정보(`gh` 또는 git 자격 증명)를 사용합니다. 로그인 정보가 없으면 릴리스 페이지를 브라우저로 엽니다. 자세한 동작은 [scripts/install.ps1](scripts/install.ps1)에 있습니다.
+- 레포가 공개라 GitHub 로그인 없이 받습니다. 받지 못하면 릴리스 페이지를 브라우저로 엽니다. 자세한 동작은 [scripts/install.ps1](scripts/install.ps1)에 있습니다.
 - 설치하든 안 하든 앱 설정(테마, 마지막으로 연 폴더 등)은 `%LOCALAPPDATA%\com.junfwang.markdownmap`에 저장됩니다. 실행하려면 WebView2가 필요합니다(Windows 10/11에는 기본 포함).
+- **자동 업데이트**: 설치한 앱은 켤 때마다 새 버전이 있는지 확인하고, 있으면 "지금 업데이트할까요?"라고 묻습니다. 저장 안 한 파일이 있으면 설치 전에 한 번 더 묻습니다.
 - 이 PC에서 직접 빌드했다면 `src-tauri\target\release\markdownmap.exe`를 바로 실행해도 됩니다(설치 없음).
 
 직접 받으려면 Releases의 Assets에서 `MarkDownMap_<버전>_x64_portable.exe`(설치 없이 실행) 또는 `MarkDownMap_<버전>_x64-setup.exe`(설치)를 받습니다. 설치 파일을 실행하면 현재 사용자 계정에 설치됩니다(관리자 권한 필요 없음). 설치 파일은 코드 서명이 없어서 Windows가 "알 수 없는 게시자" 경고를 띄울 수 있습니다. "추가 정보 → 실행"을 누르면 설치됩니다.
@@ -52,12 +53,16 @@ pnpm lint         # ESLint + 타입 검사
 pnpm tauri build  # 설치 파일 → src-tauri/target/release/bundle/nsis/
 ```
 
-릴리스를 만들 때는 두 파일을 함께 올립니다(두 bat가 각각 찾는 이름).
+릴리스는 버전 태그를 푸시하면 GitHub Actions(`.github/workflows/release.yml`)가 만듭니다. 버전은 `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` 세 곳을 같이 올립니다.
 
 ```bash
-cp src-tauri/target/release/markdownmap.exe MarkDownMap_<버전>_x64_portable.exe
-gh release create v<버전> src-tauri/target/release/bundle/nsis/MarkDownMap_<버전>_x64-setup.exe MarkDownMap_<버전>_x64_portable.exe
+git tag v<버전>
+git push origin v<버전>
 ```
+
+릴리스에는 설치 파일(`MarkDownMap_<버전>_x64-setup.exe`), 업데이트 서명(`.sig`), 자동 업데이트가 읽는 `latest.json`, 포터블 실행 파일(`MarkDownMap_<버전>_x64_portable.exe`)이 올라갑니다.
+
+**자동 업데이트 서명 키**: 업데이트 파일은 서명이 맞아야 설치됩니다. 개인 키는 이 PC의 `%USERPROFILE%\.tauri\markdownmap.key`(비밀번호 없음)에 있고, 같은 내용이 레포 Secrets `TAURI_SIGNING_PRIVATE_KEY`에 등록되어 있습니다. 공개 키는 `tauri.conf.json`의 `plugins.updater.pubkey`입니다. **개인 키를 잃어버리면 이미 설치된 앱에 업데이트를 보낼 수 없으니** 따로 백업해 두세요.
 
 `pnpm tauri build`는 처음 실행할 때 설치 파일 제작 도구(NSIS)를 GitHub에서 `%LOCALAPPDATA%\tauri`로 내려받습니다.
 

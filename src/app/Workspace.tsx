@@ -17,6 +17,7 @@ import { PreviewView } from './modes/PreviewView';
 import { MODES, type Mode } from './modes/modes';
 import type { TextEdit } from '../core/treeOps/treeOps';
 import { confirmDiscard, guardWindowClose, listenFileDrop, setWindowTitle } from './platform';
+import { checkForUpdate } from './updater';
 
 /**
  * An open document. `text` is the single source of truth that every view of it
@@ -251,6 +252,20 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
       ),
     [flushModeEdits, hasUnsaved],
   );
+
+  // New version on GitHub Releases: ask a few seconds after start (desktop only).
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () =>
+        void checkForUpdate(() => {
+          flushModeEdits();
+          const names = docsRef.current.filter(hasUnsaved).map(docName);
+          return names.length ? names.join("', '") : null;
+        }),
+      3000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [flushModeEdits, hasUnsaved]);
 
   /** Before a side shows something else: finish its edit and remember where it was being read. */
   const leave = (pane: Pane) => {
