@@ -85,50 +85,83 @@ a {
   height: 100%;
 }
 
-.topbar {
-  display: grid;
-  grid-template-columns: auto auto 1fr auto auto;
+.menubar {
+  display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 10px;
-  border-bottom: 1px solid var(--border);
+  gap: 8px;
+  height: 30px;
+  padding: 0 6px 0 4px;
+  background: var(--bg-soft);
+  user-select: none;
 }
 
-.topbar-title {
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.menubar-menus {
+  display: flex;
+  flex: 1;
+  align-items: center;
 }
 
-.dirty-dot {
-  color: var(--fg-muted);
+.menubar-item {
+  position: relative;
 }
 
+.menubar-item > button {
+  height: 26px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 13px;
+  cursor: default;
+}
+
+.menubar-item > button:hover,
+.menubar-item > button.open {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.menubar .menu {
+  top: calc(100% + 2px);
+  min-width: 260px;
+}
+
+.menubar .menu button {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.menu-check {
+  color: var(--accent);
+  text-align: center;
+}
+
+/* Editor / Preview / MindMap: small, quiet, at the right end of the menu bar. */
 .mode-switch {
   display: inline-flex;
-  padding: 2px;
-  border-radius: 6px;
-  background: var(--bg-soft);
+  gap: 2px;
 }
 
 .mode-switch button {
-  padding: 3px 12px;
+  height: 24px;
+  padding: 0 8px;
   border: none;
   border-radius: 4px;
   background: transparent;
   color: var(--fg-muted);
+  font-size: 12px;
   cursor: pointer;
 }
 
 .mode-switch button:hover {
   color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
 }
 
 .mode-switch button.active {
-  background: var(--bg);
   color: var(--fg);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
 }
 
 .statusbar {
@@ -136,6 +169,7 @@ a {
   gap: 16px;
   padding: 3px 12px;
   border-top: 1px solid var(--border);
+  background: var(--bg-soft);
   color: var(--fg-muted);
   font-size: 12px;
 }
@@ -784,20 +818,16 @@ kbd {
   margin-top: 0.6em;
 }
 
-/* Every block shows a faint outline, so the document's structure is visible (UPDATE_NEEDS round 3, item 4). */
-.preview-block {
-  border-color: color-mix(in srgb, var(--fg) 8%, transparent);
-}
-
+/*
+ * No outlines: the document reads and edits as one page, not as boxes (M206 item 7,
+ * replacing the faint section outlines of PRD P-11).
+ */
 .preview-block.editable:hover {
-  border-color: color-mix(in srgb, var(--fg) 22%, transparent);
   cursor: text;
 }
 
 .preview-block.editing {
   padding: 0;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
 /* Folding headings (PRD P-13): ▸/▾ in the margin left of the heading. */
@@ -1342,11 +1372,6 @@ kbd {
   color: var(--warn);
 }
 
-/* File menu */
-.file-menu {
-  position: relative;
-}
-
 .menu {
   position: absolute;
   top: calc(100% + 4px);
@@ -1639,10 +1664,12 @@ kbd {
   flex: none;
   align-items: center;
   gap: 4px;
+  min-width: 120px;
   max-width: 220px;
-  height: 32px;
+  height: 28px;
+  margin-top: 4px;
   padding: 0 4px 0 12px;
-  border-right: 1px solid var(--border);
+  border-radius: 6px 6px 0 0;
   color: var(--fg-muted);
   font-size: 13px;
   cursor: pointer;
@@ -1651,12 +1678,16 @@ kbd {
 
 .tab:hover {
   color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
 }
 
 .tab.active {
   background: var(--bg);
   color: var(--fg);
-  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.tab-name {
+  flex: 1;
 }
 
 .tab.dragging {
@@ -1771,9 +1802,9 @@ body.resizing-panes {
   user-select: none;
 }
 
-/* The side not being worked in: its active tab is marked more quietly. */
-.document.split .pane:not(.focused) .tab.active {
-  box-shadow: inset 0 2px 0 var(--border);
+/* The side being worked in: its active tab gets a thin accent line. */
+.document.split .pane.focused .tab.active {
+  box-shadow: inset 0 2px 0 var(--accent);
 }
 
 .tabbar {
@@ -1782,8 +1813,19 @@ body.resizing-panes {
   align-items: stretch;
   height: 33px;
   box-sizing: border-box;
+  padding: 0 4px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-soft);
+}
+
+.tabbar-tabs {
+  gap: 2px;
+}
+
+.tabbar-new {
+  align-self: center;
+  flex: none;
+  margin: 3px 0 0 2px;
 }
 
 .tabbar-tabs {

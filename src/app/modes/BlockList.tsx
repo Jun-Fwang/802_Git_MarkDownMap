@@ -71,9 +71,10 @@ const escapeAttr = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /**
- * The rendered document as heading sections (PRD P-15): click a section to edit all of it
- * where it was clicked, so headings, lists and paragraphs can be selected, deleted and
- * pasted together (a click in a callout edits just that callout's content, P-14). Blocks
+ * The rendered document, edited as one piece (PRD P-15): a click anywhere edits all of it
+ * (a folded heading splits it, and a long document is split at its top-level headings,
+ * see splitSections) where it was clicked, so headings, lists and
+ * paragraphs can be selected, deleted and pasted together (a click in a callout edits just that callout's content, P-14). Blocks
  * the user did not touch keep their text exactly as written (P-9). Used by the Preview
  * mode and the mind-map cards (M-9).
  */

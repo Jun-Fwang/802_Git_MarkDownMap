@@ -7,7 +7,7 @@ import { SidebarResizer } from './explorer/SidebarResizer';
 import { useSidebarWidth } from './explorer/sidebarWidth';
 import { isTextInput } from './dom';
 import { THEME_LABEL, type ThemePref } from './theme';
-import { Icon } from './Icon';
+import { MenuBar, type MenuDef } from './MenuBar';
 import { TabBar, type TabDrag } from './TabBar';
 import { EditorView, MirrorEditor, type EditorHandle } from './modes/EditorView';
 import { MindMapView } from './modes/MindMapView';
@@ -134,13 +134,13 @@ const readMode = (): Mode => {
 
 interface WorkspaceProps {
   explorerVisible: boolean;
-  onToggleExplorer: () => void;
+  onExplorerChange: (visible: boolean) => void;
   theme: ThemePref;
-  onCycleTheme: () => void;
+  onSetTheme: (theme: ThemePref) => void;
   dark: boolean;
 }
 
-export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleTheme, dark }: WorkspaceProps) {
+export function Workspace({ explorerVisible, onExplorerChange, theme, onSetTheme, dark }: WorkspaceProps) {
   const [rootPath, setRootPath] = useState<string | null>(null);
   const [docs, setDocs] = useState<Doc[]>([]);
   const [panes, setPanes] = useState<Pane[]>(() => [{ id: 1, tabs: [], active: null, mode: readMode() }]);
@@ -150,9 +150,7 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
   const [ratio, setRatio] = useState(0.5);
   const nextDocId = useRef(1);
   const nextPaneId = useRef(2);
-  const untitledCount = useRef(0);
   const [explorerVersion, setExplorerVersion] = useState(0);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useSidebarWidth();
 
   const focused = panes.find((p) => p.id === focusId) ?? panes[0];
@@ -326,12 +324,19 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
     setWindowTitle(fileName ? `${fileName}${dirty ? ' *' : ''} — MarkDownMap` : 'MarkDownMap');
   }, [fileName, dirty]);
 
+  /** Opens a folder in the explorer, showing the explorer (it is hidden by default, PRD C-15). */
+  const showFolder = (folder: string) => {
+    setExpandOnOpen([]);
+    setRootPath(folder);
+    onExplorerChangeRef.current(true);
+  };
+  const onExplorerChangeRef = useRef(onExplorerChange);
+  useEffect(() => {
+    onExplorerChangeRef.current = onExplorerChange;
+  });
   const openFolder = async () => {
     const picked = await fileSystem.pickFolder();
-    if (picked) {
-      setExpandOnOpen([]);
-      setRootPath(picked);
-    }
+    if (picked) showFolder(picked);
   };
 
   /** Explorer "up" (PRD C-13): the folder above becomes the top, with the one we left open. */
@@ -376,17 +381,38 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
     activateTab(paneId, docId);
   };
 
-  /** Opens a file on the focused side (PRD C-11). */
-  const openFile = async (path: string) => showOn(focusedPane().id, ensureDoc(path));
+  /** A new document nobody has typed in yet (the blank tab the window always has, PRD C-15). */
+  const isBlank = (d: Doc | undefined) =>
+    !!d && d.path === null && d.status === 'ok' && (editors.current.get(d.id)?.getText() ?? d.text) === '';
 
-  /** Ctrl+N: an empty, untitled document in a new tab (saved with Save As). */
-  const newFile = () => {
+  /**
+   * Opens a file on the focused side (PRD C-11). Like Notepad, a file opened over the
+   * blank untitled tab takes its place instead of opening next to it.
+   */
+  const openFile = async (path: string) => {
+    const pane = focusedPane();
+    const current = docsRef.current.find((d) => d.id === pane.active);
+    const id = ensureDoc(path);
+    showOn(pane.id, id);
+    const shownElsewhere = panesRef.current.some((p) => p.id !== pane.id && p.tabs.includes(current?.id ?? -1));
+    if (current && current.id !== id && isBlank(current) && !shownElsewhere) {
+      removeTab(pane.id, current.id);
+      forgetDocIfUnused(current.id);
+    }
+  };
+
+  /** Ctrl+N / Ctrl+T: an empty, untitled document in a new tab (saved with Save As). */
+  const newFile = (toEditor = true) => {
     const id = nextDocId.current++;
-    const n = ++untitledCount.current;
-    const untitled = n === 1 ? UNTITLED : UNTITLED.replace(/\.md$/, ` ${n}.md`);
+    // The lowest number no open document uses, like Notepad's "제목 없음" tabs.
+    const taken = new Set(docsRef.current.map(docName));
+    let n = 1;
+    const nameFor = (k: number) => (k === 1 ? UNTITLED : UNTITLED.replace(/\.md$/, ` ${k}.md`));
+    while (taken.has(nameFor(n))) n++;
+    const untitled = nameFor(n);
     updateDocs([...docsRef.current, { id, path: null, untitled, status: 'ok', text: '', savedText: '' }]);
     showOn(focusedPane().id, id);
-    changeMode('editor');
+    if (toEditor) changeMode('editor');
   };
 
   /** Takes a tab off a side (the side closes when it was its last tab and there is another). */
@@ -511,8 +537,10 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
   const [dropActive, setDropActive] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const openFileRef = useRef(openFile);
+  const showFolderRef = useRef(showFolder);
   useEffect(() => {
     openFileRef.current = openFile;
+    showFolderRef.current = showFolder;
   });
   useEffect(() => {
     if (!notice) return;
@@ -528,10 +556,7 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
         }
         setDropActive(false);
         const { folder, file, skipped } = await classifyDropped(event.paths, fileSystem);
-        if (folder) {
-          setExpandOnOpen([]);
-          setRootPath(folder);
-        }
+        if (folder) showFolderRef.current(folder);
         if (file) await openFileRef.current(file);
         if (!folder && !file) setNotice('폴더나 마크다운(.md) 파일만 열 수 있습니다');
         else if (skipped.length) setNotice(`${skipped.length}개 항목은 열 수 없어 건너뛰었습니다`);
@@ -673,6 +698,12 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
   useEffect(() => {
     void actions.current.restore();
   }, []);
+  // Like Notepad, the window always has a tab: a blank one at start and after the last tab
+  // closes. It keeps the side's mode (opening a file next would otherwise change it).
+  const windowEmpty = restored && panes.length === 1 && panes[0].tabs.length === 0;
+  useEffect(() => {
+    if (windowEmpty) actions.current.newFile(false);
+  }, [windowEmpty]);
 
   // Ctrl+1/2/3: the focused side's mode (PRD C-2); Ctrl+Shift+V: its next mode. Taken in
   // the capture phase, before an editor reads Ctrl+Shift+V as "paste as plain text".
@@ -711,11 +742,11 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
         a.cycleTab(e.shiftKey ? -1 : 1);
         return;
       }
-      // Ctrl+S save · Ctrl+Shift+S save as · Ctrl+N new · Ctrl+O open (C-1) · Ctrl+W close tab (C-11) · Ctrl+\ split (C-12)
+      // Ctrl+S save · Ctrl+Shift+S save as · Ctrl+N / Ctrl+T new tab · Ctrl+O open (C-1) · Ctrl+W close tab (C-11) · Ctrl+\ split (C-12)
       const active = pane.active;
       let command: (() => unknown) | null = null;
       if (key === 's') command = e.shiftKey ? a.saveAs : a.save;
-      else if (key === 'n' && !e.shiftKey) command = a.newFile;
+      else if ((key === 'n' || key === 't') && !e.shiftKey) command = a.newFile;
       else if (key === 'o' && !e.shiftKey) command = a.openFileDialog;
       else if (key === 'w' && !e.shiftKey && active !== null) command = () => a.closeTab(pane.id, active);
       else if (key === '\\' && active !== null) command = () => a.split(pane.id, active);
@@ -771,77 +802,92 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
     else modeHandles.current.delete(paneId);
   };
 
+  const activeEditor = focused.active !== null ? editors.current.get(focused.active) : undefined;
+  const splitLabel = isSplit ? '다른 쪽 화면에서 열기' : '오른쪽으로 분할';
+  /** Notepad-style text menus (PRD C-15); every command also has its shortcut. */
+  const menus: MenuDef[] = [
+    {
+      label: '파일',
+      items: [
+        { label: '새 탭', shortcut: 'Ctrl+N', run: () => newFile() },
+        { label: '열기…', shortcut: 'Ctrl+O', run: openFileDialog },
+        { label: '폴더 열기…', run: openFolder },
+        null,
+        { label: '저장', shortcut: 'Ctrl+S', run: save, disabled: doc?.status !== 'ok' },
+        { label: '다른 이름으로 저장…', shortcut: 'Ctrl+Shift+S', run: saveAs, disabled: doc?.status !== 'ok' },
+        null,
+        {
+          label: '탭 닫기',
+          shortcut: 'Ctrl+W',
+          run: () => focused.active !== null && closeTab(focused.id, focused.active),
+          disabled: focused.active === null,
+        },
+      ],
+    },
+    {
+      label: '편집',
+      items: [
+        {
+          label: '실행 취소',
+          shortcut: 'Ctrl+Z',
+          run: () => (flushModeEdits(), activeEditor?.undo()),
+          disabled: !activeEditor,
+        },
+        {
+          label: '다시 실행',
+          shortcut: 'Ctrl+Y',
+          run: () => (flushModeEdits(), activeEditor?.redo()),
+          disabled: !activeEditor,
+        },
+        null,
+        {
+          label: '찾기 / 바꾸기',
+          shortcut: 'Ctrl+F',
+          run: () => shownEditor(focused, panes)?.openSearch(),
+          disabled: mode !== 'editor' || !activeEditor,
+        },
+      ],
+    },
+    {
+      label: '보기',
+      items: [
+        ...MODES.map((m) => ({
+          label: m.label,
+          shortcut: `Ctrl+${m.key}`,
+          run: () => changeMode(m.id),
+          checked: mode === m.id,
+        })),
+        {
+          label: '다음 모드',
+          shortcut: 'Ctrl+Shift+V',
+          run: () => changeMode(MODES[(MODES.findIndex((m) => m.id === mode) + 1) % MODES.length].id),
+        },
+        null,
+        {
+          label: '탐색기',
+          shortcut: 'Ctrl+B',
+          run: () => onExplorerChange(!explorerVisible),
+          checked: explorerVisible,
+        },
+        {
+          label: splitLabel,
+          shortcut: 'Ctrl+\\',
+          run: () => focused.active !== null && split(focused.id, focused.active),
+          disabled: focused.active === null,
+        },
+        null,
+        ...(['system', 'light', 'dark'] as const).map((t) => ({
+          label: `테마: ${THEME_LABEL[t]}`,
+          run: () => onSetTheme(t),
+          checked: theme === t,
+        })),
+      ],
+    },
+  ];
+
   return (
     <div className="app">
-      <header className="topbar">
-        <button
-          className={`icon-btn${explorerVisible ? ' active' : ''}`}
-          onClick={onToggleExplorer}
-          title={`탐색기 ${explorerVisible ? '숨기기' : '표시'} (Ctrl+B)`}
-          aria-pressed={explorerVisible}
-        >
-          <Icon name="sidebar" />
-        </button>
-        <div className="file-menu">
-          <button
-            className={`icon-btn${menuOpen ? ' active' : ''}`}
-            onClick={() => setMenuOpen((v) => !v)}
-            title="파일"
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-          >
-            <Icon name="menu" />
-          </button>
-          {menuOpen && (
-            <FileMenu
-              onClose={() => setMenuOpen(false)}
-              items={[
-                ['새 파일', 'Ctrl+N', newFile],
-                ['파일 열기…', 'Ctrl+O', openFileDialog],
-                ['폴더 열기…', '', openFolder],
-                null,
-                ['저장', 'Ctrl+S', save, doc?.status !== 'ok'],
-                ['다른 이름으로 저장…', 'Ctrl+Shift+S', saveAs, doc?.status !== 'ok'],
-                null,
-                [
-                  isSplit ? '다른 쪽 화면에서 열기' : '오른쪽으로 분할',
-                  'Ctrl+\\',
-                  () => focused.active !== null && split(focused.id, focused.active),
-                  focused.active === null,
-                ],
-                [
-                  '탭 닫기',
-                  'Ctrl+W',
-                  () => focused.active !== null && closeTab(focused.id, focused.active),
-                  focused.active === null,
-                ],
-              ]}
-            />
-          )}
-        </div>
-        <span className="topbar-title">
-          {fileName ? (
-            <>
-              {fileName}
-              {dirty && (
-                <span className="dirty-dot" title="저장 안 됨">
-                  {' '}
-                  ●
-                </span>
-              )}
-            </>
-          ) : (
-            'MarkDownMap'
-          )}
-        </span>
-        <button
-          className="icon-btn"
-          onClick={onCycleTheme}
-          title={`테마: ${THEME_LABEL[theme]} (클릭해서 바꾸기)`}
-          aria-label={`테마: ${THEME_LABEL[theme]}`}
-        >
-          <Icon name={theme === 'system' ? 'theme-system' : theme === 'light' ? 'sun' : 'moon'} />
-        </button>
+      <MenuBar menus={menus}>
         <div className="mode-switch" role="tablist" aria-label="보기 모드">
           {MODES.map((m) => (
             <button
@@ -856,7 +902,7 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
             </button>
           ))}
         </div>
-      </header>
+      </MenuBar>
 
       <div
         className={`workspace${explorerVisible ? '' : ' explorer-hidden'}`}
@@ -923,8 +969,12 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
                     onReorder={(from, to) => setPane(pane.id, { tabs: move(pane.tabs, from, to) })}
                     onDragOut={onTabDragOut(pane.id)}
                     onSplit={(id) => split(pane.id, id)}
-                    splitLabel={isSplit ? '다른 쪽 화면에서 열기' : '오른쪽으로 분할'}
+                    splitLabel={splitLabel}
                     showSplitButton={!isSplit}
+                    onNew={() => {
+                      updateFocus(pane.id);
+                      newFile();
+                    }}
                   />
                 )}
                 <div className="document-body">
@@ -973,7 +1023,7 @@ export function Workspace({ explorerVisible, onToggleExplorer, theme, onCycleThe
                   ) : paneDoc?.status === 'error' ? (
                     <div className="document-note error">파일을 읽을 수 없습니다: {paneDoc.message}</div>
                   ) : (
-                    <EmptyDocument onNewFile={newFile} onOpenFile={openFileDialog} />
+                    <EmptyDocument onNewFile={() => newFile()} onOpenFile={openFileDialog} />
                   )}
                 </div>
               </div>,
@@ -1045,10 +1095,10 @@ function EmptyDocument({ onNewFile, onOpenFile }: { onNewFile: () => void; onOpe
   return (
     <div className="document-empty">
       <h1>MarkDownMap</h1>
-      <p>왼쪽 탐색기에서 폴더를 열고 .md 파일을 선택하세요.</p>
+      <p>새 탭을 만들거나 .md 파일을 여세요.</p>
       <p className="empty-actions">
         <button className="primary-btn" onClick={onNewFile}>
-          새 파일
+          새 탭
         </button>
         <button className="secondary-btn" onClick={onOpenFile}>
           파일 열기
@@ -1059,51 +1109,8 @@ function EmptyDocument({ onNewFile, onOpenFile }: { onNewFile: () => void; onOpe
       <p className="hint">
         <kbd>Ctrl</kbd>+<kbd>N</kbd> 새 파일 · <kbd>Ctrl</kbd>+<kbd>O</kbd> 열기 · <kbd>Ctrl</kbd>+<kbd>S</kbd> 저장 ·{' '}
         <kbd>Ctrl</kbd>+<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> 모드 · <kbd>Ctrl</kbd>+<kbd>\</kbd> 화면 나누기 ·{' '}
-        <kbd>Ctrl</kbd>+<kbd>B</kbd> 탐색기
+        <kbd>Ctrl</kbd>+<kbd>B</kbd> 폴더 탐색기
       </p>
-    </div>
-  );
-}
-
-type MenuItem = [label: string, shortcut: string, run: () => unknown, disabled?: boolean] | null;
-
-/** Small dropdown for file commands; closes on choice, Esc or a click outside. */
-function FileMenu({ items, onClose }: { items: MenuItem[]; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const onDown = (e: PointerEvent) => {
-      if (!ref.current?.parentElement?.contains(e.target as Node)) onClose();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [onClose]);
-  return (
-    <div className="menu" role="menu" ref={ref}>
-      {items.map((item, i) =>
-        item ? (
-          <button
-            key={item[0]}
-            role="menuitem"
-            disabled={item[3]}
-            onClick={() => {
-              onClose();
-              void item[2]();
-            }}
-          >
-            <span>{item[0]}</span>
-            {item[1] && <kbd>{item[1]}</kbd>}
-          </button>
-        ) : (
-          <hr key={`sep-${i}`} />
-        ),
-      )}
     </div>
   );
 }

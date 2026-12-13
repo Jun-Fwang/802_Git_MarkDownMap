@@ -2,7 +2,7 @@
  * PRD C-10 — right-click in the explorer → "새 파일".
  */
 import { expect, test } from '@playwright/test';
-import { openDemoFile } from './helpers';
+import { openDemoFile, activeTab } from './helpers';
 
 test('right-click a folder → 새 파일 creates an empty .md inside it and opens it', async ({ page }) => {
   await openDemoFile(page, ['README.md']);
@@ -26,7 +26,7 @@ test('right-click a folder → 새 파일 creates an empty .md inside it and ope
   await box.fill('회의 메모');
   await box.press('Enter');
   await expect(box).toBeHidden();
-  await expect(page.locator('.topbar-title')).toContainText('회의 메모.md');
+  await expect(activeTab(page)).toContainText('회의 메모.md');
   await expect(page.locator('.explorer-row.selected')).toHaveText('회의 메모.md');
 });
 
@@ -44,5 +44,5 @@ test('right-click on a file creates next to it; Esc cancels', async ({ page }) =
   await page.getByRole('menuitem', { name: '새 파일' }).click();
   await box.fill('새 문서');
   await box.press('Enter');
-  await expect(page.locator('.topbar-title')).toContainText('새 문서.md');
+  await expect(activeTab(page)).toContainText('새 문서.md');
 });

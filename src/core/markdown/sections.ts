@@ -4,16 +4,20 @@ import { wrapInCallout } from './callout';
 import { parseMarkdown } from './parse';
 
 /**
- * Heading sections of the Preview (PRD P-15, M206 item 1): the preview is edited a
- * section at a time instead of a block at a time, so headings, lists and paragraphs
- * can be selected, deleted, overwritten and pasted together.
+ * Editable sections of the Preview (PRD P-15, M206 items 1 and 7): a document up to
+ * MAX_SECTION_CHARS is edited as one unit, as if it were not split into blocks, so
+ * headings, lists and paragraphs anywhere can be selected, deleted, overwritten and
+ * pasted together.
  *
- * A section starts at each heading of the document's top section level (the highest
- * level among headings other than the root heading, usually `##`) and runs to the
- * next one, sub-headings included. What comes before the first one (the root heading,
- * an intro) is a section of its own. A folded heading (P-13) ends its section's
- * editable part: the hidden blocks are not edited, so a section with a fold is shown
- * as one unit before the fold and one after it.
+ * A longer document is split at its top-level headings (the highest level among headings
+ * other than the root heading, usually `##`), and neighbouring parts are joined again as
+ * long as they stay within MAX_SECTION_CHARS: the block editor's work per keystroke grows
+ * with the size of what it holds (its list items are redrawn on every change), and past
+ * about 15K characters typing takes longer than a frame (docs/performance.md).
+ *
+ * Two things always split it: a folded heading (P-13), whose hidden blocks are not edited
+ * (the parts before and after the fold are separate units), and generated content (the
+ * footnote list), which is not editable.
  */
 export interface Section {
   /** [from, to) in the source; -1 for generated content (the footnote list). */
@@ -22,6 +26,9 @@ export interface Section {
   /** The visible blocks in it, in order. */
   blocks: RenderedBlock[];
 }
+
+/** The most source characters edited as one unit (see Section). */
+export const MAX_SECTION_CHARS = 15_000;
 
 /** Heading level of each top-level block that is a heading, by source start; the root heading is left out. */
 export function headingLevels(markdown: string): Map<number, number> {
@@ -39,48 +46,61 @@ export function headingLevels(markdown: string): Map<number, number> {
 
 /**
  * Groups `blocks` (in document order, possibly a range of the document) into sections.
- * `hidden`: blocks hidden by a folded heading; they belong to no section and split
- * the section they are in.
+ * `levels`: heading levels by source start (headingLevels). `hidden`: blocks hidden by
+ * a folded heading; they belong to no section and split the section they are in.
  */
 export function splitSections(
   blocks: RenderedBlock[],
   levels: Map<number, number>,
   hidden: ReadonlySet<number> = new Set(),
+  maxChars = MAX_SECTION_CHARS,
 ): Section[] {
   let top = Infinity;
   for (const b of blocks) {
     const level = levels.get(b.from);
     if (level !== undefined && !hidden.has(b.from)) top = Math.min(top, level);
   }
-  const sections: Section[] = [];
+  // First the parts between top-level headings; `joinable`: only a heading separates it
+  // from the part before (no fold, no generated content).
+  const parts: { blocks: RenderedBlock[]; joinable: boolean }[] = [];
   let current: RenderedBlock[] = [];
-  const close = () => {
-    if (current.length) {
-      const editable = current[0].from >= 0;
-      sections.push({
-        from: editable ? current[0].from : -1,
-        to: editable ? current[current.length - 1].to : -1,
-        blocks: current,
-      });
-    }
+  let joinable = false;
+  const close = (nextJoinable: boolean) => {
+    if (current.length) parts.push({ blocks: current, joinable });
     current = [];
+    joinable = nextJoinable;
   };
   for (const b of blocks) {
     if (b.from < 0) {
       // Generated content: a section of its own, not editable.
-      close();
+      close(false);
       current.push(b);
-      close();
+      close(false);
       continue;
     }
     if (hidden.has(b.from)) {
-      close();
+      close(false);
       continue;
     }
-    if (levels.get(b.from) === top) close();
+    if (levels.get(b.from) === top) close(current.length > 0);
     current.push(b);
   }
-  close();
+  close(false);
+
+  // Then neighbours joined back while the whole stays within maxChars.
+  const sections: Section[] = [];
+  for (const part of parts) {
+    const editable = part.blocks[0].from >= 0;
+    const from = editable ? part.blocks[0].from : -1;
+    const to = editable ? part.blocks[part.blocks.length - 1].to : -1;
+    const last = sections[sections.length - 1];
+    if (editable && part.joinable && last && last.from >= 0 && to - last.from <= maxChars) {
+      last.to = to;
+      last.blocks = [...last.blocks, ...part.blocks];
+    } else {
+      sections.push({ from, to, blocks: part.blocks });
+    }
+  }
   return sections;
 }
 
@@ -144,7 +164,7 @@ export function sectionEdit(source: string, from: number, to: number, initial: s
     }
     /** For each final block: the original block it equals, or -1. */
     const keep = new Array<number>(m).fill(-1);
-    for (let i = 0, j = 0; i < n && j < m; ) {
+    for (let i = 0, j = 0; i < n && j < m;) {
       if (same(init[i].text, next[j].text)) {
         keep[j] = i;
         i++;

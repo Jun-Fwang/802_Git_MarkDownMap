@@ -61,7 +61,7 @@ async function keystrokeTimes(page: Page, count = 30) {
 test('typing stays within 16 ms; a 1,000-node mind map opens and edits', async ({ page }) => {
   test.setTimeout(300_000);
   await page.goto('/');
-  await page.getByRole('button', { name: '새 파일' }).click();
+  // The window starts with a blank tab (PRD C-15).
   await expect(page.locator(EDITOR)).toBeVisible();
   const report = (k: string, v: string) => console.log(`PERF ${k}: ${v}`);
 
@@ -102,9 +102,39 @@ test('typing stays within 16 ms; a 1,000-node mind map opens and edits', async (
     await page.keyboard.press('Escape');
   }
 
-  // Preview of the same document.
-  await page.keyboard.press('Control+2');
-  const t2 = Date.now();
-  await expect(page.locator('.preview-sub').nth(100)).toBeAttached({ timeout: 60_000 });
-  report('Preview 100K chars: open', `${Date.now() - t2} ms`);
+  // Preview: open, then a click opens the whole document in one editor (M206 item 7).
+  for (const [label, size] of [
+    ['10K', 10_000],
+    ['30K', 30_000],
+    ['100K', 100_000],
+  ] as const) {
+    await page.keyboard.press('Control+1');
+    await loadText(page, bigDoc(size));
+    await page.keyboard.press('Control+2');
+    const t2 = Date.now();
+    await expect(page.locator('.preview-sub').nth(Math.floor(size / 1000))).toBeAttached({ timeout: 60_000 });
+    report(`Preview ${label} chars: open`, `${Date.now() - t2} ms`);
+
+    const t3 = Date.now();
+    await page.locator('.preview-sub').first().click();
+    await expect(page.locator('.editing .block-editor[data-ready]')).toHaveCount(1, { timeout: 60_000 });
+    report(`Preview ${label} chars: click → editor ready`, `${Date.now() - t3} ms`);
+    // Each key: from input until the next frame is painted.
+    const keys = await page.evaluate(async () => {
+      const times: number[] = [];
+      for (let i = 0; i < 20; i++) {
+        const t = performance.now();
+        document.execCommand('insertText', false, 'x');
+        await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+        times.push(performance.now() - t);
+      }
+      times.sort((x, y) => x - y);
+      return { median: times[10], p90: times[18] };
+    });
+    report(`Preview ${label} chars: keystroke median / p90`, `${keys.median.toFixed(1)} / ${keys.p90.toFixed(1)} ms`);
+    const t4 = Date.now();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.editing')).toHaveCount(0, { timeout: 60_000 });
+    report(`Preview ${label} chars: Esc → saved and closed`, `${Date.now() - t4} ms`);
+  }
 });

@@ -5,8 +5,6 @@ import { isDesktop } from '../core/fs';
 export type ThemePref = 'system' | 'light' | 'dark';
 
 export const THEME_LABEL: Record<ThemePref, string> = { system: '시스템 설정', light: '라이트', dark: '다크' };
-export const nextTheme = (pref: ThemePref): ThemePref =>
-  pref === 'system' ? 'light' : pref === 'light' ? 'dark' : 'system';
 
 const query = () => window.matchMedia?.('(prefers-color-scheme: dark)');
 

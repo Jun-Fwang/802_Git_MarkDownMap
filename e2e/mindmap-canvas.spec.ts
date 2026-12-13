@@ -3,7 +3,7 @@
  * as in-canvas preview panels.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { EDITOR, node, openDemoFile, sourceText, waitForNode } from './helpers';
+import { EDITOR, node, openDemoFile, sourceText, waitForNode, activeTab } from './helpers';
 
 const center = async (page: Page, title: string) => {
   const box = (await node(page, title).first().boundingBox())!;
@@ -26,7 +26,7 @@ test('right-button drag pans the canvas; left drag on empty space does not', asy
   expect(after.y - before.y).toBeCloseTo(-80, -1);
 
   // No browser context menu, and the document is untouched.
-  await expect(page.locator('.topbar-title')).not.toContainText('●');
+  await expect(activeTab(page)).not.toHaveClass(/dirty/);
 });
 
 test('the mouse wheel zooms around the pointer', async ({ page }) => {
@@ -103,7 +103,7 @@ test('touchpad: two fingers pan the canvas, a pinch zooms around the fingers', a
     Array.from({ length: 10 }, () => ({ dy: 4.2, ctrl: true })),
   );
   expect((await center(page, '목표')).width).toBeCloseTo(panned.width, 0);
-  await expect(page.locator('.topbar-title')).not.toContainText('●');
+  await expect(activeTab(page)).not.toHaveClass(/dirty/);
 
   // The hidden diagnostics (Ctrl+Alt+W) show how each event was taken.
   await page.keyboard.press('Control+Alt+w');
@@ -129,7 +129,7 @@ test('a node can become an in-canvas preview panel with its children hidden, and
   // The children are now shown inside the panel, not as nodes.
   await expect(node(page, '메모장처럼 가벼운 편집기')).toHaveCount(0);
   // Purely a view change: the document is untouched.
-  await expect(page.locator('.topbar-title')).not.toContainText('●');
+  await expect(activeTab(page)).not.toHaveClass(/dirty/);
 
   // Editing the document elsewhere updates the panel.
   await page.keyboard.press('Control+1');
@@ -179,7 +179,7 @@ test('a preview panel can be resized by dragging its corner, and the size is kep
   const holder = page.locator('foreignObject', { has: page.locator('.mm-panel') });
   expect(Number(await holder.getAttribute('width'))).toBeGreaterThanOrEqual(resized.w);
   // Purely a view change: the document is untouched.
-  await expect(page.locator('.topbar-title')).not.toContainText('●');
+  await expect(activeTab(page)).not.toHaveClass(/dirty/);
 
   // Kept across a mode switch.
   await page.keyboard.press('Control+1');
@@ -269,7 +269,7 @@ test('a preview panel opens over the whole window, and its blocks can be edited 
   await expect(full).toBeHidden();
 
   // The edit is in the document, and the panel on the map shows it.
-  await expect(page.locator('.topbar-title')).toContainText('●');
+  await expect(activeTab(page)).toHaveClass(/dirty/);
   await expect(page.locator('foreignObject .mm-panel')).toContainText('편집기 확대');
   await page.keyboard.press('Control+1');
   expect(await sourceText(page)).toContain('- 메모장처럼 가벼운 편집기 확대');

@@ -1,7 +1,7 @@
 /**
  * Preview editing (UPDATE_NEEDS round 3): one click edits a block with the caret where
  * it was clicked, the editor keeps the preview's look, "/ " at the start of a line
- * changes its format, blocks show outlines, Ctrl+Shift+V cycles the modes, and
+ * changes its format, no outlines split the page (M206 item 7), Ctrl+Shift+V cycles the modes, and
  * copying from the preview gives markdown.
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -83,7 +83,7 @@ test('a block keeps its look while it is edited', async ({ page }) => {
     const before = await look(`.preview-sub:has-text("${blockText}") ${tag}`);
     await block.click();
     await expect(editor(page)).toBeFocused();
-    const after = await look(`.editing .ProseMirror ${tag}`);
+    const after = await look(`.editing .ProseMirror ${tag}:has-text("${blockText}")`);
     expect(after).toEqual(before);
     await page.keyboard.press('Escape');
     await expect(editor(page)).toHaveCount(0);
@@ -104,7 +104,7 @@ test('"/ " at the start of a written line changes that line\'s format', async ({
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(menu).toHaveCount(0);
-  await expect(editor(page).locator('h2')).toContainText('앞부분');
+  await expect(editor(page).locator('h2', { hasText: '앞부분' })).toHaveCount(1);
   // Esc in the menu closes only the menu; here it closes the editor.
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+1');
@@ -136,13 +136,20 @@ test('Esc in the line-format menu closes the menu, not the editor', async ({ pag
   await expect(editor(page)).toBeFocused();
 });
 
-test('every heading section shows a faint outline', async ({ page }) => {
+test('the preview shows no outlines, reading or editing (M206 item 7)', async ({ page }) => {
   await openDoc(page);
-  const color = await page
-    .locator('.preview-block')
-    .first()
-    .evaluate((el) => getComputedStyle(el).borderTopColor);
-  expect(color).not.toBe('rgba(0, 0, 0, 0)');
+  const frame = (sel: string) =>
+    page
+      .locator(sel)
+      .first()
+      .evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return { border: cs.borderTopColor, shadow: cs.boxShadow };
+      });
+  expect(await frame('.preview-block')).toEqual({ border: 'rgba(0, 0, 0, 0)', shadow: 'none' });
+  await page.locator('.preview-sub', { hasText: '앞부분' }).click();
+  await ready(page);
+  expect(await frame('.preview-block.editing')).toEqual({ border: 'rgba(0, 0, 0, 0)', shadow: 'none' });
 });
 
 test('Ctrl+Shift+V cycles Editor → Preview → MindMap → Editor', async ({ page }) => {

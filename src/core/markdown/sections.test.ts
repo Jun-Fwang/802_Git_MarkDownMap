@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderBlocks } from './blocks';
-import { headingLevels, sectionEdit, splitSections, unescapeCalloutMarkers } from './sections';
+import { MAX_SECTION_CHARS, headingLevels, sectionEdit, splitSections, unescapeCalloutMarkers } from './sections';
 
 const DOC = [
   '# 프로젝트',
@@ -25,34 +25,61 @@ const DOC = [
 const apply = (src: string, e: { from: number; to: number; insert: string } | null) =>
   e ? src.slice(0, e.from) + e.insert + src.slice(e.to) : src;
 
-const sectionTexts = (md: string, hidden?: Set<number>) =>
-  splitSections(renderBlocks(md), headingLevels(md), hidden).map((s) => md.slice(s.from, s.to));
+const sectionTexts = (md: string, hidden?: Set<number>, maxChars?: number) =>
+  splitSections(renderBlocks(md), headingLevels(md), hidden, maxChars).map((s) => md.slice(s.from, s.to));
 
 describe('splitSections', () => {
-  it('starts a section at each heading of the top level, sub-headings included', () => {
-    expect(sectionTexts(DOC)).toEqual([
-      '# 프로젝트\n\n소개 문단',
-      '## 기능\n\n기능 설명\n\n### 에디터\n\n* 편집\n* 저장',
-      '## 일정\n\n1주차',
-    ]);
+  it('a document within the limit is one section, headings of every level included (M206 item 7)', () => {
+    expect(sectionTexts(DOC)).toEqual([DOC.trimEnd()]);
   });
 
-  it('uses # as the top level when there are several # headings', () => {
+  it('several # headings do not split it either', () => {
     const md = '# A\n\na\n\n## A1\n\n# B\n\nb\n';
-    expect(sectionTexts(md)).toEqual(['# A\n\na\n\n## A1', '# B\n\nb']);
+    expect(sectionTexts(md)).toEqual([md.trimEnd()]);
   });
 
   it('a document without headings is one section', () => {
     expect(sectionTexts('하나\n\n- 둘\n\n셋\n')).toEqual(['하나\n\n- 둘\n\n셋']);
   });
 
-  it('hidden blocks (a folded heading) split the section around them', () => {
+  it('hidden blocks (a folded heading) split the document around them', () => {
     const hidden = new Set([DOC.indexOf('* 편집')]);
     expect(sectionTexts(DOC, hidden)).toEqual([
-      '# 프로젝트\n\n소개 문단',
-      '## 기능\n\n기능 설명\n\n### 에디터',
+      '# 프로젝트\n\n소개 문단\n\n## 기능\n\n기능 설명\n\n### 에디터',
       '## 일정\n\n1주차',
     ]);
+  });
+
+  it('a longer document is split at its top-level headings, sub-headings included', () => {
+    expect(sectionTexts(DOC, undefined, 10)).toEqual([
+      '# 프로젝트\n\n소개 문단',
+      '## 기능\n\n기능 설명\n\n### 에디터\n\n* 편집\n* 저장',
+      '## 일정\n\n1주차',
+    ]);
+  });
+
+  it('neighbouring parts are joined while they stay within the limit', () => {
+    const intro = '# 프로젝트\n\n소개 문단';
+    const features = '## 기능\n\n기능 설명\n\n### 에디터\n\n* 편집\n* 저장';
+    // Room for the intro and the features section, not for the schedule too.
+    const limit = DOC.indexOf('## 일정') + 3;
+    expect(sectionTexts(DOC, undefined, limit)).toEqual([`${intro}\n\n${features}`, '## 일정\n\n1주차']);
+  });
+
+  it('parts are never joined across a fold', () => {
+    const md = '# 문서\n\n## 가\n\n가 본문\n\n## 나\n\n나 본문\n\n## 다\n\n다 본문\n';
+    const hidden = new Set([md.indexOf('나 본문')]);
+    expect(sectionTexts(md, hidden)).toEqual(['# 문서\n\n## 가\n\n가 본문\n\n## 나', '## 다\n\n다 본문']);
+  });
+
+  it('the default limit keeps a document of about 15K characters in one piece', () => {
+    let md = '# 큰 문서\n';
+    for (let i = 0; md.length < MAX_SECTION_CHARS - 200; i++) md += `\n## 섹션 ${i}\n\n본문 ${'글자 '.repeat(30)}\n`;
+    expect(sectionTexts(md)).toHaveLength(1);
+    md += `\n## 넘침\n\n${'글자 '.repeat(200)}\n`;
+    const parts = sectionTexts(md);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const part of parts) expect(part.length).toBeLessThanOrEqual(MAX_SECTION_CHARS);
   });
 });
 

@@ -6,7 +6,7 @@ import type { TextEdit } from '../../core/treeOps/treeOps';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data';
-import { search, searchKeymap } from '@codemirror/search';
+import { openSearchPanel, search, searchKeymap } from '@codemirror/search';
 import { tags } from '@lezer/highlight';
 
 /**
@@ -19,6 +19,8 @@ export interface EditorHandle {
   applyEdit(edit: TextEdit): void;
   undo(): void;
   redo(): void;
+  /** Opens the find / replace panel (Ctrl+F) and focuses it. */
+  openSearch(): void;
   /** Start of the topmost visible line — where the user is looking. */
   getAnchor(): number;
   /** Scrolls so `offset` is at the top and puts the cursor there. */
@@ -105,6 +107,9 @@ export function EditorView({ initialText, onChange, hidden, active = true, style
       },
       redo: () => {
         if (viewRef.current) redo(viewRef.current);
+      },
+      openSearch: () => {
+        if (viewRef.current) openSearchPanel(viewRef.current);
       },
       getAnchor: () => (viewRef.current ? anchorOf(viewRef.current) : 0),
       reveal: (offset) => {
@@ -214,6 +219,9 @@ export function MirrorEditor({ source, active = false, initialAnchor, onLeave, h
       applyChanges: (changes, userEvent) => source.applyChanges(changes, userEvent),
       undo: () => source.undo(),
       redo: () => source.redo(),
+      openSearch: () => {
+        if (viewRef.current) openSearchPanel(viewRef.current);
+      },
       getAnchor: () => (viewRef.current ? anchorOf(viewRef.current) : 0),
       reveal: (offset) => {
         if (viewRef.current) revealIn(viewRef.current, offset);

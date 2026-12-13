@@ -2,7 +2,7 @@
  * PRD §8 — the five v1 success criteria, run against the real UI.
  */
 import { expect, test } from '@playwright/test';
-import { EDITOR, node, openDemoFile, sourceText, waitForNode } from './helpers';
+import { EDITOR, node, openDemoFile, sourceText, waitForNode, activeTab } from './helpers';
 
 test('1. editing across the three modes loses nothing', async ({ page }) => {
   await openDemoFile(page, ['아이디어.md']);
@@ -93,7 +93,7 @@ test('5. saved files are plain markdown and untouched blocks stay byte-for-byte'
   await page.locator('.preview-sub li', { hasText: '메모장처럼' }).click();
   await expect(page.locator('.editing .ProseMirror')).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.topbar-title')).not.toContainText('●');
+  await expect(activeTab(page)).not.toHaveClass(/dirty/);
 
   // Edit, save, switch files and come back: the saved text is exactly the markdown.
   await page.keyboard.press('Control+1');
@@ -113,7 +113,7 @@ test('closing a tab with unsaved changes asks first', async ({ page }) => {
   await page.keyboard.type('x');
   // Another file opens in its own tab: nothing to ask, the change stays in its tab.
   await page.locator('.explorer-row', { hasText: /^README\.md$/ }).click();
-  await expect(page.locator('.topbar-title')).toContainText('README.md');
+  await expect(activeTab(page)).toContainText('README.md');
   const asked: string[] = [];
   page.on('dialog', (d) => {
     asked.push(d.message());

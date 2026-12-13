@@ -1,10 +1,10 @@
 # M201_Architecture — MarkDownMap
 
-> 기준: 현재 소스(`src/`, `src-tauri/`), `package.json`, `src-tauri/tauri.conf.json` (v0.1.4). 설계 배경과 단계별 진행은 [M204_Plan.md](M204_Plan.md), 요구사항은 [M205_PRD.md](M205_PRD.md)를 참고하세요.
+> 기준: 현재 소스(`src/`, `src-tauri/`), `package.json`, `src-tauri/tauri.conf.json` (v0.1.8). 설계 배경과 단계별 진행은 [M204_Plan.md](M204_Plan.md), 요구사항은 [M205_PRD.md](M205_PRD.md)를 참고하세요.
 
 ## 1. 개요
 
-하나의 마크다운 파일을 **Editor / Preview / MindMap** 세 모드로 보고 편집하는 Windows 데스크톱 앱입니다. 파일 탐색기, 파일 탭, 좌우 화면 분할을 지원합니다.
+하나의 마크다운 파일을 **Editor / Preview / MindMap** 세 모드로 보고 편집하는 Windows 데스크톱 앱입니다. 화면은 Windows 메모장처럼 글자 메뉴(`파일 · 편집 · 보기`)와 파일 탭으로 가볍게 구성하고(PRD C-15), 폴더 탐색기(기본 숨김)와 좌우 화면 분할을 지원합니다.
 
 | 영역 | 사용 기술 |
 | :-- | :-- |
@@ -26,14 +26,15 @@
 ├── src-tauri/          # Tauri(Rust): 창, 파일 입출력·자동 업데이트 플러그인, 권한(capabilities/default.json)
 ├── e2e/                # Playwright 시나리오
 └── src/
-    ├── main.tsx, App.tsx        # 앱 시작, 상단 바(모드 전환), 단축키
+    ├── main.tsx, App.tsx        # 앱 시작, 탐색기 표시·테마 설정, Ctrl+B
     ├── app/
-    │   ├── Workspace.tsx        # 화면(pane, 최대 2)별 탭 목록·활성 탭, 탐색기, 상태 표시줄
-    │   ├── TabBar.tsx           # 파일 탭 (전환·닫기·순서 이동·분할)
+    │   ├── Workspace.tsx        # 메뉴 내용, 화면(pane, 최대 2)별 탭 목록·활성 탭(항상 탭 1개 이상), 탐색기, 상태 표시줄
+    │   ├── MenuBar.tsx          # 메모장식 글자 메뉴 줄 (파일·편집·보기) + 오른쪽 모드 전환 (PRD C-15)
+    │   ├── TabBar.tsx           # 파일 탭 (전환·닫기·순서 이동·분할, + 새 탭)
     │   ├── explorer/            # 탐색기 사이드바, 폭 조절
     │   ├── modes/               # EditorView / PreviewView(BlockEditor·BlockMenu) / MindMapView, 테마·제스처
     │   ├── localImages.ts       # md 옆 사진을 디스크에서 읽어 보여 주기 (PRD P-16)
-│   ├── updater.ts           # 시작 후 GitHub Releases에서 새 버전 확인 → 업데이트 묻기 (PRD C-14)
+    │   ├── updater.ts           # 시작 후 GitHub Releases에서 새 버전 확인 → 업데이트 묻기 (PRD C-14)
     │   ├── platform.ts, theme.ts, dom.ts
     ├── core/                    # UI 없는 순수 로직 (단위 테스트 집중)
     │   ├── fs/                  # FileSystem 추상화: tauriFs(실제) / memoryFs(브라우저 데모), 드롭 처리
@@ -56,9 +57,9 @@
 ## 4. 실행 흐름
 
 ```
-App.tsx ─ Workspace (pane 1~2)
-            ├─ TabBar ─ 탭 = 열린 파일(문서 상태)
-            ├─ Explorer ─ core/fs (Tauri 파일 시스템 또는 메모리 데모)
+App.tsx ─ Workspace ─ MenuBar (파일·편집·보기, 모드 전환)
+            ├─ pane 1~2 ─ TabBar ─ 탭 = 열린 파일(문서 상태)
+            ├─ Explorer (기본 숨김) ─ core/fs (Tauri 파일 시스템 또는 메모리 데모)
             └─ 활성 모드 뷰
                  Editor ──┐
                  Preview ─┼─ TextEdit → CodeMirror 트랜잭션 → 재파싱 → OutlineTree → 각 뷰 갱신
@@ -67,7 +68,8 @@ App.tsx ─ Workspace (pane 1~2)
 
 - 브라우저(`pnpm dev`)에서는 메모리 데모 폴더를, 데스크톱(`pnpm tauri dev`/설치본)에서는 실제 파일 시스템을 씁니다.
 - 데스크톱 앱은 시작 3초 뒤 `latest.json`(GitHub Releases 최신 릴리스)으로 새 버전을 확인합니다. 서명은 `tauri.conf.json`의 공개 키로 검사하고, 설치하면 앱이 닫혔다 다시 켜집니다.
-- 앱 설정(테마, 마지막 폴더 등)은 `%LOCALAPPDATA%\com.junfwang.markdownmap`에 저장됩니다.
+- 창에는 항상 탭이 하나 이상 있습니다. 다시 열 탭이 없거나 마지막 탭을 닫으면 빈 "제목 없음" 탭을 만들고, 입력하지 않은 빈 탭에서 파일을 열면 그 탭을 대신합니다.
+- 앱 설정(테마, 마지막 폴더, 탐색기 표시 `markdownmap.explorerShown` 등)은 `%LOCALAPPDATA%\com.junfwang.markdownmap`에 저장됩니다.
 
 ## 5. 테스트와 수정 시 주의
 

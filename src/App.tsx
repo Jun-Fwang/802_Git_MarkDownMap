@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { nextTheme, useTheme, type ThemePref } from './app/theme';
+import { useTheme, type ThemePref } from './app/theme';
 import { Workspace } from './app/Workspace';
 
-const EXPLORER_KEY = 'markdownmap.explorerVisible';
+// A new key: the folder explorer is hidden by default since it became Notepad-like (PRD C-15),
+// also for users whose old setting (markdownmap.explorerVisible) had it shown.
+const EXPLORER_KEY = 'markdownmap.explorerShown';
 const THEME_KEY = 'markdownmap.theme';
 
 const readStored = <T,>(key: string, fallback: T, parse: (raw: string) => T | undefined): T => {
@@ -23,7 +25,7 @@ const store = (key: string, value: string) => {
 
 export default function App() {
   const [explorerVisible, setExplorerVisible] = useState(() =>
-    readStored(EXPLORER_KEY, true, (raw) => raw !== 'false'),
+    readStored(EXPLORER_KEY, false, (raw) => raw === 'true'),
   );
 
   const [theme, setTheme] = useState<ThemePref>(() =>
@@ -54,9 +56,9 @@ export default function App() {
   return (
     <Workspace
       explorerVisible={explorerVisible}
-      onToggleExplorer={() => setExplorerVisible((v) => !v)}
+      onExplorerChange={setExplorerVisible}
       theme={theme}
-      onCycleTheme={() => setTheme(nextTheme)}
+      onSetTheme={setTheme}
       dark={dark}
     />
   );

@@ -1,7 +1,7 @@
 /**
- * Heading sections (PRD P-15, M206 item 1): the preview is edited a section at a time —
- * a top-level heading and everything under it, sub-headings included — so headings,
- * lists and paragraphs can be selected, copied, deleted and pasted together.
+ * Preview editing as one piece (PRD P-15, M206 items 1 and 7): a click anywhere edits the
+ * whole document, as if it were not split into blocks, so headings, lists and paragraphs
+ * can be selected, copied, deleted and pasted together across headings.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { EDITOR, openDemoFile, sourceText } from './helpers';
@@ -41,33 +41,32 @@ async function source(page: Page) {
   return text;
 }
 
-const section = (page: Page, text: string) => page.locator('.preview-scroll .preview-block', { hasText: text });
 const editor = (page: Page) => page.locator('.preview-scroll .editing .ProseMirror');
 
-/** Clicks a piece of text and waits until the section editor has its caret there. */
+/** Clicks a piece of text and waits until the editor has its caret there. */
 async function editAt(page: Page, text: string) {
   await page.locator('.preview-scroll .preview-sub').getByText(text, { exact: true }).click();
   await expect(page.locator('.preview-scroll .editing .block-editor[data-ready]')).toHaveCount(1);
   await page.waitForTimeout(300);
 }
 
-test('the preview is boxed by top-level heading sections, sub-headings included', async ({ page }) => {
+test('the preview is one piece, not boxes per heading', async ({ page }) => {
   await openDoc(page);
-  await expect(page.locator('.preview-scroll .preview-block')).toHaveCount(3);
-  const features = section(page, '기능 설명');
-  await expect(features.locator('h2')).toHaveText('기능');
-  await expect(features.locator('h3')).toHaveText('에디터');
-  await expect(features.locator('li')).toHaveText(['편집', '저장']);
-  await expect(section(page, '1주차').locator('h2')).toHaveText('일정');
+  const block = page.locator('.preview-scroll .preview-block');
+  await expect(block).toHaveCount(1);
+  await expect(block.locator('h1')).toHaveText('프로젝트');
+  await expect(block.locator('h2')).toHaveText(['기능', '일정']);
+  await expect(block.locator('li')).toHaveText(['편집', '저장']);
 });
 
-test('a click edits the whole section; headings, text and lists are selected and deleted together', async ({
+test('a click edits the whole document; headings, text and lists are selected and deleted together', async ({
   page,
 }) => {
   await openDoc(page);
   await editAt(page, '기능 설명');
-  // The whole section is in one editor.
-  await expect(editor(page).locator('h2')).toHaveText('기능');
+  // The whole document is in one editor.
+  await expect(editor(page).locator('h1')).toHaveText('프로젝트');
+  await expect(editor(page).locator('h2')).toHaveText(['기능', '일정']);
   await expect(editor(page).locator('h3')).toHaveText('에디터');
   await expect(editor(page).locator('li')).toHaveCount(2);
 
@@ -84,15 +83,86 @@ test('a click edits the whole section; headings, text and lists are selected and
       return caretAt();
     })
     .toBe('기능 설명@0');
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowDown');
-  await page.keyboard.press('Shift+End');
+  // A line at a time, to the end of each, until "편집" is selected (keys are not counted:
+  // the editor may miss one right after the caret moved).
+  await expect
+    .poll(async () => {
+      await page.keyboard.press('Shift+ArrowDown');
+      await page.keyboard.press('Shift+End');
+      return page.evaluate(() => window.getSelection()!.toString());
+    })
+    .toContain('편집');
   await page.keyboard.press('Backspace');
   await page.keyboard.press('Escape');
   await expect(editor(page)).toHaveCount(0);
   const text = await source(page);
-  expect(text).toContain('## 기능\n\n* 저장');
   expect(text).not.toContain('기능 설명');
   expect(text).not.toContain('### 에디터');
+  expect(text).not.toContain('편집');
+  expect(text).toMatch(/## 기능\n\n[\s\S]*\* 저장\n\n## 일정/);
+});
+
+test('a selection can run across top-level headings', async ({ page }) => {
+  await openDoc(page);
+  await editAt(page, '소개 문단');
+  // From "소개 문단" down through "## 기능" and "기능 설명": all deleted in one go.
+  await expect
+    .poll(async () => {
+      await page.keyboard.press('Home');
+      return page.evaluate(() => window.getSelection()!.anchorOffset);
+    })
+    .toBe(0);
+  // Extend a line at a time to the end of that line until "기능 설명" is selected (the
+  // editor may miss a key right after the caret moved, so lines are not counted).
+  await expect
+    .poll(async () => {
+      await page.keyboard.press('Shift+ArrowDown');
+      await page.keyboard.press('Shift+End');
+      return page.evaluate(() => window.getSelection()!.toString());
+    })
+    .toContain('기능 설명');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Escape');
+  await expect(editor(page)).toHaveCount(0);
+  const text = await source(page);
+  expect(text).not.toContain('소개 문단');
+  expect(text).not.toContain('## 기능');
+  expect(text).not.toContain('기능 설명');
+  // Everything after it is as written.
+  expect(text).toContain('### 에디터\n\n* 편집\n* 저장\n\n## 일정\n\n1주차');
+});
+
+test('a long document is edited in large parts split at its top-level headings', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  let md = '# 긴 문서\n';
+  for (let i = 0; md.length < 40_000; i++) md += `\n## 섹션 ${i}\n\n섹션 ${i}의 본문 ${'내용 '.repeat(100)}\n`;
+  await openDoc(page, md);
+  const parts = page.locator('.preview-scroll .preview-block');
+  await expect.poll(() => parts.count()).toBeGreaterThan(1);
+  await expect.poll(() => parts.count()).toBeLessThan(5);
+  // A click edits only the part it is in, which still holds several headings.
+  await page.locator('.preview-scroll .preview-sub p', { hasText: '섹션 0의 본문' }).click();
+  await expect(page.locator('.preview-scroll .editing .block-editor[data-ready]')).toHaveCount(1);
+  await page.waitForTimeout(300);
+  await expect.poll(() => editor(page).locator('h2').count()).toBeGreaterThan(1);
+  await page.keyboard.press('End');
+  await page.waitForTimeout(100);
+  await page.keyboard.type(' 끝');
+  await page.keyboard.press('Escape');
+  await expect(editor(page)).toHaveCount(0);
+  // Only the clicked paragraph changed; everything else, in this part and the others, is as written.
+  const before = md.split('\n');
+  // The editor draws only the lines on screen: copy the whole text instead of reading lines.
+  await page.keyboard.press('Control+1');
+  await page.locator(EDITOR).click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Control+c');
+  const after = (await page.evaluate(() => navigator.clipboard.readText())).split('\n');
+  expect(after).toHaveLength(before.length);
+  // (Spaces at the very end of an edited part are trimmed; they do not show in markdown.)
+  const changed = after.flatMap((line, n) => (line.trimEnd() === before[n].trimEnd() ? [] : [n]));
+  expect(changed).toEqual([before.findIndex((l) => l.startsWith('섹션 0의 본문'))]);
+  expect(after[changed[0]]).toContain(' 끝');
 });
 
 test('pasted markdown keeps its headings and lists; untouched blocks keep their text', async ({ page, context }) => {
@@ -113,11 +183,11 @@ test('pasted markdown keeps its headings and lists; untouched blocks keep their 
   expect(text).toContain('기능 설명\n\n### 붙인 제목\n\n* 가\n* 나\n\n붙인 문단\n\n### 에디터');
   // The list nobody touched keeps its `*` bullets.
   expect(text).toContain('* 편집\n* 저장');
-  // The new sub-heading belongs to the same section.
-  await expect(section(page, '붙인 제목').locator('h2')).toHaveText('기능');
+  // Still one piece.
+  await expect(page.locator('.preview-scroll .preview-block')).toHaveCount(1);
 });
 
-test('a pasted top-level heading starts a new section', async ({ page, context }) => {
+test('a pasted top-level heading does not split the preview', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await openDoc(page);
   await editAt(page, '1주차');
@@ -127,8 +197,9 @@ test('a pasted top-level heading starts a new section', async ({ page, context }
   await page.evaluate(() => navigator.clipboard.writeText('## 회고\n\n잘한 점'));
   await page.keyboard.press('Control+v');
   await page.keyboard.press('Escape');
-  await expect(page.locator('.preview-scroll .preview-block')).toHaveCount(4);
-  await expect(section(page, '잘한 점').locator('h2')).toHaveText('회고');
+  await expect(page.locator('.preview-scroll .preview-block')).toHaveCount(1);
+  await expect(page.locator('.preview-scroll h2')).toHaveText(['기능', '일정', '회고']);
+  expect(await source(page)).toContain('1주차\n\n## 회고\n\n잘한 점');
 });
 
 test('copying across headings and lists inside the editor gives markdown', async ({ page, context }) => {

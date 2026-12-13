@@ -1,7 +1,19 @@
 import { expect, type Page } from '@playwright/test';
 
-/** Opens the demo folder and a file in it, in the given mode. */
+/** Shows the folder explorer at start (it is hidden by default, PRD C-15). */
+export async function showExplorerAtStart(page: Page) {
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('markdownmap.explorerShown', 'true');
+    } catch {
+      // ignore
+    }
+  });
+}
+
+/** Opens the demo folder and a file in it, in the given mode (with the explorer shown). */
 export async function openDemoFile(page: Page, path: string[], mode: 'editor' | 'preview' | 'mindmap' = 'editor') {
+  await showExplorerAtStart(page);
   await page.addInitScript((m) => {
     try {
       localStorage.setItem('markdownmap.mode', m);
@@ -12,8 +24,11 @@ export async function openDemoFile(page: Page, path: string[], mode: 'editor' | 
   await page.goto('/');
   await page.locator('.explorer-empty').getByRole('button', { name: '폴더 열기' }).click();
   for (const name of path) await page.locator('.explorer-row', { hasText: new RegExp(`^${name}$`) }).click();
-  await expect(page.locator('.topbar-title')).toContainText(path[path.length - 1]);
+  await expect(activeTab(page)).toContainText(path[path.length - 1]);
 }
+
+/** The tab shown on the side being worked in. */
+export const activeTab = (page: Page) => page.locator('.pane.focused [role="tab"][aria-selected="true"]');
 
 /** The active tab's source editor (each open tab has its own editor). */
 export const EDITOR = '.editor-host[data-active] .cm-content';

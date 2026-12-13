@@ -2,7 +2,7 @@
  * Open files as tabs, like VS Code's editor tabs (PRD C-11, UPDATE_NEEDS round 3 item 1).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { EDITOR, openDemoFile, sourceText } from './helpers';
+import { EDITOR, openDemoFile, sourceText, activeTab } from './helpers';
 
 const tabs = (page: Page) => page.getByRole('tablist', { name: '열린 파일' }).getByRole('tab');
 const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp(`^${name.replace('.', '\\.')}`) });
@@ -39,23 +39,24 @@ test('tabs switch with a click and Ctrl+Tab, and close with ✕ and Ctrl+W', asy
   await expect(tabs(page)).toHaveText([/아이디어/, /README/, /2장/]);
 
   await tab(page, '아이디어.md').click();
-  await expect(page.locator('.topbar-title')).toContainText('아이디어.md');
+  await expect(activeTab(page)).toContainText('아이디어.md');
   await page.keyboard.press('Control+Tab');
-  await expect(page.locator('.topbar-title')).toContainText('README.md');
+  await expect(activeTab(page)).toContainText('README.md');
   await page.keyboard.press('Control+Shift+Tab');
   await page.keyboard.press('Control+Shift+Tab');
-  await expect(page.locator('.topbar-title')).toContainText('2장.md');
+  await expect(activeTab(page)).toContainText('2장.md');
 
   // Closing the active tab shows its neighbour.
   await page.locator(EDITOR).click();
   await page.keyboard.press('Control+w');
   await expect(tabs(page)).toHaveText([/아이디어/, /README/]);
-  await expect(page.locator('.topbar-title')).toContainText('README.md');
+  await expect(activeTab(page)).toContainText('README.md');
   await tab(page, '아이디어.md').getByRole('button', { name: '아이디어.md 닫기' }).click();
   await expect(tabs(page)).toHaveText([/README/]);
   await tab(page, 'README.md').getByRole('button', { name: 'README.md 닫기' }).click();
-  await expect(tabs(page)).toHaveCount(0);
-  await expect(page.locator('.document-empty')).toBeVisible();
+  // Like Notepad, the window keeps a blank tab.
+  await expect(tabs(page)).toHaveText([/^제목 없음\.md/]);
+  await expect(page.locator(EDITOR)).toBeVisible();
 });
 
 test('a middle click closes a tab, and tabs can be dragged into another order', async ({ page }) => {

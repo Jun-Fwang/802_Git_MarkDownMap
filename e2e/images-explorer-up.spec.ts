@@ -3,7 +3,7 @@
  * and the explorer can go up to the parent folder (PRD C-13).
  */
 import { expect, test } from '@playwright/test';
-import { openDemoFile } from './helpers';
+import { openDemoFile, showExplorerAtStart } from './helpers';
 
 test('local images show in the preview, in the editor and as Obsidian embeds', async ({ page }) => {
   await openDemoFile(page, ['기획', '사진.md'], 'preview');
@@ -33,6 +33,7 @@ test('local images show in the preview, in the editor and as Obsidian embeds', a
 });
 
 test('the explorer goes up to the parent folder, keeping the folder it left open', async ({ page }) => {
+  await showExplorerAtStart(page);
   await page.addInitScript(() => {
     try {
       localStorage.setItem('markdownmap.lastFolder', '/데모 폴더/기획');

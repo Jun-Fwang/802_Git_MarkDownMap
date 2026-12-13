@@ -34,6 +34,8 @@ interface TabBarProps {
   splitLabel: string;
   /** Show the split button at the right end of the bar. */
   showSplitButton: boolean;
+  /** The + after the last tab: a new, empty tab (Ctrl+N / Ctrl+T, as in Notepad). */
+  onNew: () => void;
 }
 
 /** How far the pointer must move before a press on a tab becomes a drag. */
@@ -57,6 +59,7 @@ export function TabBar({
   onSplit,
   splitLabel,
   showSplitButton,
+  onNew,
 }: TabBarProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ index: number; target: number } | null>(null);
@@ -193,6 +196,9 @@ export function TabBar({
             </div>
           );
         })}
+        <button className="icon-btn tabbar-new" onClick={onNew} title="새 탭 (Ctrl+N)" aria-label="새 탭">
+          <Icon name="plus" />
+        </button>
       </div>
       {showSplitButton && activeId !== null && (
         <button
