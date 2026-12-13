@@ -19,11 +19,15 @@ pnpm lint         # ESLint + 타입 검사
 pnpm tauri build  # 설치 파일 → src-tauri/target/release/bundle/nsis/
 ```
 
-릴리스를 만들 때는 두 파일을 함께 올립니다(두 bat가 각각 찾는 이름).
+릴리스는 버전 태그를 푸시하면 GitHub Actions(`.github/workflows/release.yml`)가 만듭니다. 버전은 `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` 세 곳을 같이 올립니다.
 
 ```bash
-cp src-tauri/target/release/markdownmap.exe MarkDownMap_<버전>_x64_portable.exe
-gh release create v<버전> src-tauri/target/release/bundle/nsis/MarkDownMap_<버전>_x64-setup.exe MarkDownMap_<버전>_x64_portable.exe
+git tag v<버전>
+git push origin v<버전>
 ```
+
+릴리스에는 설치 파일(`MarkDownMap_<버전>_x64-setup.exe`), 업데이트 서명(`.sig`), 자동 업데이트가 읽는 `latest.json`, 포터블 실행 파일(`MarkDownMap_<버전>_x64_portable.exe`)이 올라갑니다.
+
+**자동 업데이트 서명 키**: 업데이트 파일은 서명이 맞아야 설치됩니다. 개인 키는 이 PC의 `%USERPROFILE%\.tauri\markdownmap.key`(비밀번호 없음)에 있고, 같은 내용이 레포 Secrets `TAURI_SIGNING_PRIVATE_KEY`에 등록되어 있습니다. 공개 키는 `tauri.conf.json`의 `plugins.updater.pubkey`입니다. **개인 키를 잃어버리면 이미 설치된 앱에 업데이트를 보낼 수 없으니** 따로 백업해 두세요.
 
 `pnpm tauri build`는 처음 실행할 때 설치 파일 제작 도구(NSIS)를 GitHub에서 `%LOCALAPPDATA%\tauri`로 내려받습니다.

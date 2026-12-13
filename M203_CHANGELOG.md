@@ -4,6 +4,21 @@
 
 ---
 
+## [2026-12-13] v0.1.8 릴리스
+
+### Changed
+- 버전 0.1.7 → 0.1.8 (자동 업데이트 포함). 이 버전부터 설치한 앱은 새 버전이 나오면 알려 줍니다(0.1.7 이하는 한 번 직접 설치해야 함).
+
+## [2026-12-13] 자동 업데이트, 릴리스 자동화, 레포 공개
+
+### Added
+- 자동 업데이트(PRD C-14): 앱이 켜지고 3초 뒤 GitHub Releases의 `latest.json`으로 새 버전을 확인하고, 있으면 "지금 업데이트할까요?"를 묻습니다. 내려받은 뒤 저장 안 한 파일이 있으면 한 번 더 묻고 설치(앱 재시작). 오프라인이면 조용히 넘어감. `tauri-plugin-updater`, `src/app/updater.ts`.
+- `.github/workflows/release.yml`: `v*` 태그 푸시 → Windows에서 빌드해 설치 파일·서명·`latest.json`·포터블 exe를 릴리스에 올림.
+
+### Changed
+- 레포를 공개로 전환. 받기 스크립트(`scripts/install.ps1`)가 GitHub 로그인 없이 받고, 바뀐 레포 이름(`802_Git_MarkDownMap`)을 씀.
+- 커밋 기록의 작성자 이메일을 GitHub noreply 주소로 바꿈(기록 재작성, 태그 포함).
+
 ## [2026-11-15] v0.1.7 릴리스
 
 ### Changed

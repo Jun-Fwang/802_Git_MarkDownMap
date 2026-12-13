@@ -19,10 +19,11 @@
 ## 2. 폴더 구조
 
 ```
-102_Git_MarkDownMap/
+802_Git_MarkDownMap/
 ├── README.md, M201~M206 문서, S301_Environment_Setup.md, docs/
 ├── MarkDownMap_Run.bat / MarkDownMap_Install.bat   # 릴리스에서 실행 파일/설치 파일 받기 (scripts/install.ps1)
-├── src-tauri/          # Tauri(Rust): 창, 파일 입출력 플러그인, 권한(capabilities/default.json)
+├── .github/workflows/  # ci.yml(테스트), release.yml(태그 푸시 → 설치 파일·latest.json 릴리스)
+├── src-tauri/          # Tauri(Rust): 창, 파일 입출력·자동 업데이트 플러그인, 권한(capabilities/default.json)
 ├── e2e/                # Playwright 시나리오
 └── src/
     ├── main.tsx, App.tsx        # 앱 시작, 상단 바(모드 전환), 단축키
@@ -32,6 +33,7 @@
     │   ├── explorer/            # 탐색기 사이드바, 폭 조절
     │   ├── modes/               # EditorView / PreviewView(BlockEditor·BlockMenu) / MindMapView, 테마·제스처
     │   ├── localImages.ts       # md 옆 사진을 디스크에서 읽어 보여 주기 (PRD P-16)
+│   ├── updater.ts           # 시작 후 GitHub Releases에서 새 버전 확인 → 업데이트 묻기 (PRD C-14)
     │   ├── platform.ts, theme.ts, dom.ts
     ├── core/                    # UI 없는 순수 로직 (단위 테스트 집중)
     │   ├── fs/                  # FileSystem 추상화: tauriFs(실제) / memoryFs(브라우저 데모), 드롭 처리
@@ -64,6 +66,7 @@ App.tsx ─ Workspace (pane 1~2)
 ```
 
 - 브라우저(`pnpm dev`)에서는 메모리 데모 폴더를, 데스크톱(`pnpm tauri dev`/설치본)에서는 실제 파일 시스템을 씁니다.
+- 데스크톱 앱은 시작 3초 뒤 `latest.json`(GitHub Releases 최신 릴리스)으로 새 버전을 확인합니다. 서명은 `tauri.conf.json`의 공개 키로 검사하고, 설치하면 앱이 닫혔다 다시 켜집니다.
 - 앱 설정(테마, 마지막 폴더 등)은 `%LOCALAPPDATA%\com.junfwang.markdownmap`에 저장됩니다.
 
 ## 5. 테스트와 수정 시 주의

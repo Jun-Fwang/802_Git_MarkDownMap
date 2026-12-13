@@ -47,6 +47,8 @@ pub fn run() {
         .plugin(tauri_plugin_persisted_scope::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        // Checks GitHub Releases for a newer version (latest.json, signed).
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![read_image, allow_parent_folder])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
