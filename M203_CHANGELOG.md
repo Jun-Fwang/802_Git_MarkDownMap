@@ -4,6 +4,11 @@
 
 ---
 
+## [2026-12-13] 세션 규칙
+
+### Added
+- `CLAUDE.md`: 세션 규칙. `main` 에 바로 push (push 전 `pnpm lint`·`test`·`build`), 릴리스 태그는 먼저 묻기, 서명 키·`pubkey` 보호, 코드에는 C번호를 붙이지 않음, `S302` 대신 `package.json`·`Cargo.toml`.
+
 ## [2026-12-13] v0.1.8 릴리스
 
 ### Changed
