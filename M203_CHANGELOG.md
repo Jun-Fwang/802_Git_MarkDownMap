@@ -4,6 +4,18 @@
 
 ---
 
+## [2026-12-15] Preview 표 바로 편집·열 너비, 문서 너비 설정, 화면 오류 보호 (M206 8~11번, PRD P-17·P-18·C-16)
+
+### Added
+- Preview에서 표 셀을 클릭하면 편집기로 바뀌지 않고 그 셀에서 바로 고침(P-17): 편집 중에는 셀의 마크다운(`**굵게**` 등)이 보이고, `Tab`/`Shift+Tab` 다음·이전 셀, `Enter` 아래 셀, `Esc` 취소, 바깥 클릭 저장. 바뀐 줄만 다시 씀(P-9). 셀 우클릭: 위/아래에 행 추가, 왼쪽/오른쪽에 열 추가, 행 삭제, 열 삭제(`src/core/markdown/table.ts`, 단위 테스트 15개).
+- 표 열 경계를 끌어 열 너비 조절(P-18): 파일에는 쓰지 않고 앱이 파일·표별로 기억(`markdownmap.tableWidths`, 저장 안 한 새 파일은 이번 실행 동안만)(`src/app/modes/tableEditing.ts`).
+- `보기 > 문서 너비`: 좁게(720px)·보통(860px, 기본)·넓게(1200px)·전체(C-16). Editor와 Preview에 같이 적용, 다음 실행에도 기억(`markdownmap.docWidth`).
+- Preview·MindMap 화면에서 그리기 오류가 나면 창 전체가 비지 않고 그 자리에 오류 문구와 "다시 그리기" 버튼을 보여 줌(`src/app/ViewErrorBoundary.tsx`). 문서 내용(Editor)은 그대로.
+- E2E `e2e/preview-table.spec.ts` 4개.
+
+### Fixed
+- 한글 입력 조합 중 `Esc`가 Preview 편집기를 닫던 것: 조합만 취소하도록.
+
 ## [2026-12-14] v0.1.9 릴리스
 
 ### Changed

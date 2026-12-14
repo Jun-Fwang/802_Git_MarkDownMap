@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { useTheme, type ThemePref } from './app/theme';
+import { DOC_WIDTHS, useDocWidth, useTheme, type DocWidth, type ThemePref } from './app/theme';
 import { Workspace } from './app/Workspace';
 
 // A new key: the folder explorer is hidden by default since it became Notepad-like (PRD C-15),
 // also for users whose old setting (markdownmap.explorerVisible) had it shown.
 const EXPLORER_KEY = 'markdownmap.explorerShown';
 const THEME_KEY = 'markdownmap.theme';
+const DOC_WIDTH_KEY = 'markdownmap.docWidth';
 
 const readStored = <T,>(key: string, fallback: T, parse: (raw: string) => T | undefined): T => {
   try {
@@ -35,8 +36,16 @@ export default function App() {
   );
   const dark = useTheme(theme);
 
+  const [docWidth, setDocWidth] = useState<DocWidth>(() =>
+    readStored<DocWidth>(DOC_WIDTH_KEY, 'normal', (raw) =>
+      (DOC_WIDTHS as readonly string[]).includes(raw) ? (raw as DocWidth) : undefined,
+    ),
+  );
+  useDocWidth(docWidth);
+
   useEffect(() => store(EXPLORER_KEY, String(explorerVisible)), [explorerVisible]);
   useEffect(() => store(THEME_KEY, theme), [theme]);
+  useEffect(() => store(DOC_WIDTH_KEY, docWidth), [docWidth]);
 
   // Ctrl+B: explorer (as in VS Code). The mode shortcuts belong to the focused side (Workspace).
   // Inside a Preview block editor Ctrl+B is bold, so it is left to the editor there.
@@ -59,6 +68,8 @@ export default function App() {
       onExplorerChange={setExplorerVisible}
       theme={theme}
       onSetTheme={setTheme}
+      docWidth={docWidth}
+      onSetDocWidth={setDocWidth}
       dark={dark}
     />
   );

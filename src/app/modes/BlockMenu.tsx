@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { CALLOUT_COLORS, CALLOUT_COLOR_LABELS, type CalloutColor } from '../../core/markdown/callout';
 
+/** Row and column changes of a table (PRD P-17). */
+export type TableOp = 'rowAbove' | 'rowBelow' | 'colLeft' | 'colRight' | 'deleteRow' | 'deleteCol';
+
 /** What the block menu offers at the point it was opened. */
 export interface BlockMenuState {
   x: number;
@@ -13,6 +16,8 @@ export interface BlockMenuState {
   single: boolean;
   /** The callout's current color (the swatch shown as chosen). */
   color?: CalloutColor;
+  /** Opened on a table cell: its rows and columns can be changed. */
+  tableInfo?: { header: boolean; canDeleteColumn: boolean };
 }
 
 interface BlockMenuProps {
@@ -20,11 +25,12 @@ interface BlockMenuProps {
   onWrap: () => void;
   onColor: (color: CalloutColor) => void;
   onUnwrap: () => void;
+  onTable?: (op: TableOp) => void;
   onClose: () => void;
 }
 
 /** Right-click menu of the Preview blocks (and the callout's 🎨 button): callouts (PRD P-14). */
-export function BlockMenu({ menu, onWrap, onColor, onUnwrap, onClose }: BlockMenuProps) {
+export function BlockMenu({ menu, onWrap, onColor, onUnwrap, onTable, onClose }: BlockMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
 
   // Closes on a click elsewhere, Esc, or scrolling.
@@ -70,6 +76,35 @@ export function BlockMenu({ menu, onWrap, onColor, onUnwrap, onClose }: BlockMen
       aria-label="블록 메뉴"
       style={{ position: 'fixed', left: menu.x, top: menu.y }}
     >
+      {menu.tableInfo && onTable && (
+        <>
+          {!menu.tableInfo.header && (
+            <button role="menuitem" onClick={act(() => onTable('rowAbove'))}>
+              위에 행 추가
+            </button>
+          )}
+          <button role="menuitem" onClick={act(() => onTable('rowBelow'))}>
+            아래에 행 추가
+          </button>
+          <button role="menuitem" onClick={act(() => onTable('colLeft'))}>
+            왼쪽에 열 추가
+          </button>
+          <button role="menuitem" onClick={act(() => onTable('colRight'))}>
+            오른쪽에 열 추가
+          </button>
+          <hr />
+          {!menu.tableInfo.header && (
+            <button role="menuitem" onClick={act(() => onTable('deleteRow'))}>
+              행 삭제
+            </button>
+          )}
+          {menu.tableInfo.canDeleteColumn && (
+            <button role="menuitem" onClick={act(() => onTable('deleteCol'))}>
+              열 삭제
+            </button>
+          )}
+        </>
+      )}
       {menu.wrapCount > 1 && (
         <button role="menuitem" onClick={act(onWrap)}>
           선택한 블록 {menu.wrapCount}개를 콜아웃으로 묶기

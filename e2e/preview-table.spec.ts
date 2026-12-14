@@ -1,0 +1,97 @@
+/**
+ * Tables in the Preview (PRD P-17, P-18) and the document width (C-16): a cell is edited
+ * in place without opening the section editor, Tab moves on, the right-click menu adds and
+ * removes rows and columns, a column's edge can be dragged, and 보기 > 문서 너비 sets the
+ * width of the document column.
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { EDITOR, openDemoFile, sourceText } from './helpers';
+
+const DOC = '# 표\n\n| 이름 | 값 |\n| --- | ---: |\n| 사과 | **1** |\n| 배 | 2 |\n';
+
+async function openDoc(page: Page) {
+  await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
+  await page.keyboard.press('Control+n');
+  await page.locator(EDITOR).click();
+  await page.keyboard.insertText(DOC);
+  await page.keyboard.press('Control+2');
+  await expect(page.locator('[data-table] table')).toHaveCount(1);
+}
+
+const cell = (page: Page, row: number, col: number) =>
+  page.locator('[data-table] table tr').nth(row).locator('th, td').nth(col);
+
+test('a table cell is edited in place, showing its markdown', async ({ page }) => {
+  await openDoc(page);
+  await cell(page, 1, 1).click();
+  // No section editor: the cell itself takes the text.
+  await expect(page.locator('.editing')).toHaveCount(0);
+  await expect(cell(page, 1, 1)).toHaveText('**1**');
+  await page.keyboard.type('0');
+  await page.keyboard.press('Tab');
+  // Tab saved it and moved to the next row's first cell.
+  await expect(cell(page, 2, 0)).toHaveClass(/cell-editing/);
+  await page.keyboard.type('나무');
+  await page.keyboard.press('Escape');
+  expect(await sourceText(page)).toBe('# 표\n\n| 이름 | 값 |\n| --- | ---: |\n| 사과 | **1**0 |\n| 배 | 2 |\n');
+  await expect(cell(page, 2, 0)).toHaveText('배');
+});
+
+test('rows and columns from the right-click menu', async ({ page }) => {
+  await openDoc(page);
+  await cell(page, 1, 0).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '아래에 행 추가' }).click();
+  await cell(page, 0, 1).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '오른쪽에 열 추가' }).click();
+  expect(await sourceText(page)).toBe(
+    '# 표\n\n| 이름 | 값 |  |\n| --- | ---: | --- |\n| 사과 | **1** |  |\n|  |  |  |\n| 배 | 2 |  |\n',
+  );
+  await cell(page, 0, 2).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: '행 삭제' })).toHaveCount(0); // not the header
+  await page.getByRole('menuitem', { name: '열 삭제' }).click();
+  await cell(page, 2, 0).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '행 삭제' }).click();
+  expect(await sourceText(page)).toBe('# 표\n\n| 이름 | 값 |\n| --- | ---: |\n| 사과 | **1** |\n| 배 | 2 |\n');
+});
+
+test("dragging a column's edge sets its width, kept outside the file", async ({ page }) => {
+  await openDoc(page);
+  const first = cell(page, 0, 0);
+  const box = (await first.boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width - 2, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width + 120, y, { steps: 5 });
+  await page.mouse.up();
+  const width = (await first.boundingBox())!.width;
+  expect(width).toBeGreaterThan(box.width + 100);
+  // Not an edit: the cell is not being edited and the markdown is unchanged.
+  await expect(page.locator('.cell-editing')).toHaveCount(0);
+  expect(await sourceText(page)).toBe(DOC);
+  // Still applied after the table is drawn again.
+  await cell(page, 2, 1).click();
+  await page.keyboard.type('9');
+  await page.keyboard.press('Escape');
+  await cell(page, 2, 1).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type('9');
+  await page.keyboard.press('Enter');
+  await expect(cell(page, 2, 1)).toHaveText('29');
+  expect(Math.round((await first.boundingBox())!.width)).toBe(Math.round(width));
+});
+
+test('보기 > 문서 너비 sets the width of the document column', async ({ page }) => {
+  await openDoc(page);
+  const body = page.locator('.preview-scroll .markdown-body');
+  const maxWidth = () => body.evaluate((el) => getComputedStyle(el).maxWidth);
+  expect(await maxWidth()).toBe('860px');
+  await page.getByRole('menuitem', { name: '보기' }).click();
+  await page.getByRole('menuitemcheckbox', { name: '문서 너비: 좁게' }).click();
+  expect(await maxWidth()).toBe('720px');
+  await page.getByRole('menuitem', { name: '보기' }).click();
+  await page.getByRole('menuitemcheckbox', { name: '문서 너비: 전체' }).click();
+  expect(await maxWidth()).toBe('none');
+  // The Editor uses the same width.
+  await page.keyboard.press('Control+1');
+  expect(await page.locator(EDITOR).evaluate((el) => getComputedStyle(el).maxWidth)).toBe('none');
+});

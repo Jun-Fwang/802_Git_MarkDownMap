@@ -10,15 +10,38 @@ import {
   wrapInCallout,
   type CalloutColor,
 } from '../../core/markdown/callout';
-import { headingLevels, sectionEdit, splitSections, wrapBlockInCallout, type Section } from '../../core/markdown/sections';
+import {
+  headingLevels,
+  sectionEdit,
+  splitSections,
+  wrapBlockInCallout,
+  type Section,
+} from '../../core/markdown/sections';
+import {
+  deleteTableColumn,
+  deleteTableRow,
+  insertTableColumn,
+  insertTableRow,
+  setTableCell,
+  tableCells,
+} from '../../core/markdown/table';
 import type { FoldState } from '../../core/outline/fold';
 import type { Range } from '../../core/outline/outline';
 import type { TextEdit } from '../../core/treeOps/treeOps';
 import { ImageBaseContext, showLocalImages } from '../localImages';
 import { openExternal } from '../platform';
 import { BlockEditor, type BlockEditorHandle } from './BlockEditor';
-import { BlockMenu, type BlockMenuState } from './BlockMenu';
+import { BlockMenu, type BlockMenuState, type TableOp } from './BlockMenu';
 import { selectionMarkdown } from './copyMarkdown';
+import {
+  applyColumnWidths,
+  cellAt,
+  cellPosition,
+  dragColumnEdge,
+  loadColumnWidths,
+  resizeEdgeAt,
+  saveColumnWidths,
+} from './tableEditing';
 
 export interface EditFlushHandle {
   /** Finishes an in-progress block edit synchronously (before save / file switch / close). */
@@ -66,6 +89,19 @@ function withColorButton(html: string) {
 }
 
 const isCalloutHtml = (html: string) => html.startsWith('<div class="callout"');
+const isTableHtml = (html: string) => html.startsWith('<table');
+
+/** A table cell being edited in place (PRD P-17): its markdown source is shown while editing. */
+interface CellEdit {
+  el: HTMLTableCellElement;
+  /** The table block's source range. */
+  from: number;
+  to: number;
+  row: number;
+  col: number;
+  raw: string;
+  html: string;
+}
 
 const escapeAttr = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -96,9 +132,12 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
   const articleRef = useRef<HTMLElement>(null);
   // Images next to the markdown file (PRD P-16): after every render, as blocks are redrawn.
   const imageBase = useContext(ImageBaseContext);
-  useEffect(() => {
-    if (articleRef.current) showLocalImages(articleRef.current, imageBase);
-  });
+  /** Each table block's place among the document's tables (column widths are kept per table, P-18). */
+  const tableIndex = useMemo(() => {
+    const index = new Map<number, number>();
+    for (const b of allBlocks) if (b.from >= 0 && isTableHtml(b.html)) index.set(b.from, index.size);
+    return index;
+  }, [allBlocks]);
   /** Where a left-button press started (screen, and relative to what was pressed), on what, in which text. */
   const pressed = useRef<{
     x: number;
@@ -112,8 +151,150 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
   /** The last edit made here and the text it applied to. */
   const lastEdit = useRef<{ base: string; edit: TextEdit } | null>(null);
 
+  // ----- table cells, edited in place (PRD P-17) -----
+  const cellEdit = useRef<CellEdit | null>(null);
+  const pendingCell = useRef<{ from: number; row: number; col: number } | null>(null);
+  /** Clicks to ignore: the one ending a column drag. */
+  const skipClick = useRef(false);
+
+  const startCellEdit = (cell: HTMLTableCellElement) => {
+    if (cellEdit.current?.el === cell) return;
+    finishCellEdit(true);
+    const blockEl = cell.closest<HTMLElement>('[data-table][data-from]');
+    const block = blockEl && blocks.find((b) => b.from === Number(blockEl.dataset.from));
+    const pos = cellPosition(cell);
+    if (!block || !pos) return;
+    const raw = tableCells(text.slice(block.from, block.to))?.[pos.row]?.[pos.col];
+    if (raw === undefined) return;
+    cellEdit.current = { el: cell, from: block.from, to: block.to, ...pos, raw, html: cell.innerHTML };
+    cell.textContent = raw;
+    cell.classList.add('cell-editing');
+    try {
+      cell.contentEditable = 'plaintext-only';
+    } catch {
+      cell.contentEditable = 'true';
+    }
+    cell.addEventListener('keydown', onCellKey);
+    cell.addEventListener('blur', onCellBlur);
+    cell.focus();
+    const sel = window.getSelection();
+    sel?.selectAllChildren(cell);
+    sel?.collapseToEnd();
+  };
+
+  /** Ends the cell edit; saved unless `save` is false. `next`: the cell to edit afterwards. */
+  const finishCellEdit = (save: boolean, next?: { row: number; col: number }) => {
+    const c = cellEdit.current;
+    if (!c) return;
+    cellEdit.current = null;
+    const value = (c.el.textContent ?? '').replace(/\u00a0/g, ' ');
+    c.el.removeEventListener('keydown', onCellKey);
+    c.el.removeEventListener('blur', onCellBlur);
+    c.el.removeAttribute('contenteditable');
+    c.el.classList.remove('cell-editing');
+    // Put the rendered cell back first: an edit that renders the same html would not redraw it.
+    c.el.innerHTML = c.html;
+    const table = c.el.closest('table');
+    const updated = save ? setTableCell(text.slice(c.from, c.to), c.row, c.col, value) : null;
+    const changed = updated !== null && updated !== text.slice(c.from, c.to);
+    if (next && table) {
+      if (changed) pendingCell.current = { from: c.from, ...next };
+      else {
+        const cell = cellAt(table, next.row, next.col);
+        if (cell) queueMicrotask(() => startCellEdit(cell));
+      }
+    }
+    if (changed) apply({ from: c.from, to: c.to, insert: updated });
+  };
+
+  // Listeners on the cell itself: the article's React handlers would also see these.
+  const onCellKey = (e: KeyboardEvent) => {
+    const c = cellEdit.current;
+    if (!c) return;
+    const table = c.el.closest('table');
+    const rows = table?.rows.length ?? 1;
+    const cols = c.el.parentElement ? (c.el.parentElement as HTMLTableRowElement).cells.length : 1;
+    let next: { row: number; col: number } | undefined;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      finishCellEdit(false);
+      return;
+    }
+    if (e.key === 'Tab') {
+      const step = e.shiftKey ? -1 : 1;
+      const i = c.row * cols + c.col + step;
+      if (i >= 0 && i < rows * cols) next = { row: Math.floor(i / cols), col: i % cols };
+    } else if (e.key === 'Enter') {
+      if (c.row + 1 < rows) next = { row: c.row + 1, col: c.col };
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+    finishCellEdit(true, next);
+  };
+  const onCellBlur = () => finishCellEdit(true);
+
+  /** Row / column changes from the right-click menu. */
+  const tableOp = (op: TableOp) => {
+    const t = menu?.table;
+    if (!t) return;
+    finishCellEdit(true);
+    const source = text.slice(t.from, t.to);
+    const out =
+      op === 'rowAbove'
+        ? insertTableRow(source, Math.max(1, t.row))
+        : op === 'rowBelow'
+          ? insertTableRow(source, t.row + 1)
+          : op === 'colLeft'
+            ? insertTableColumn(source, t.col)
+            : op === 'colRight'
+              ? insertTableColumn(source, t.col + 1)
+              : op === 'deleteRow'
+                ? deleteTableRow(source, t.row)
+                : deleteTableColumn(source, t.col);
+    if (out !== null) replace(t.from, t.to, out);
+  };
+
+  /** Dragging a column's right edge sets its width (P-18). */
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    const edge = resizeEdgeAt(e.target, e.clientX);
+    const blockEl = edge?.table.closest<HTMLElement>('[data-table][data-from]');
+    const n = blockEl ? tableIndex.get(Number(blockEl.dataset.from)) : undefined;
+    if (!edge || n === undefined) return;
+    // No text selection, no editing: pointerdown's default also starts the mouse events.
+    e.preventDefault();
+    finishCellEdit(true);
+    skipClick.current = true;
+    dragColumnEdge(edge.table, edge.col, e.clientX, (widths) => saveColumnWidths(imageBase.docPath, n, widths));
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const article = articleRef.current;
+    if (article && !e.buttons) article.classList.toggle('column-edge', !!resizeEdgeAt(e.target, e.clientX));
+  };
+
+  useEffect(() => {
+    const article = articleRef.current;
+    if (!article) return;
+    showLocalImages(article, imageBase);
+    for (const el of article.querySelectorAll<HTMLElement>('[data-table][data-from]')) {
+      const table = el.querySelector<HTMLTableElement>(':scope > table');
+      const n = tableIndex.get(Number(el.dataset.from));
+      if (table && n !== undefined) applyColumnWidths(table, loadColumnWidths(imageBase.docPath, n));
+    }
+    // After an edit moved to the next cell (Tab / Enter), that cell is edited once redrawn.
+    const next = pendingCell.current;
+    pendingCell.current = null;
+    if (next) {
+      const table = article.querySelector<HTMLTableElement>(`[data-table][data-from="${next.from}"] > table`);
+      const cell = table && cellAt(table, next.row, next.col);
+      if (cell) startCellEdit(cell);
+    }
+  });
+
   useImperativeHandle(handle, () => ({
     flush: () => {
+      finishCellEdit(true);
       editorRef.current?.commit();
       setEditing(null);
     },
@@ -144,6 +325,10 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
 
   // Links open in the system browser; never navigate the app window.
   const onClick = (e: React.MouseEvent) => {
+    if (skipClick.current) {
+      skipClick.current = false;
+      return;
+    }
     const colorButton = (e.target as Element).closest<HTMLElement>('.callout-color-btn');
     if (colorButton) {
       const el = colorButton.closest<HTMLElement>('[data-block][data-from]');
@@ -160,7 +345,13 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
       return;
     }
     const link = (e.target as Element).closest('a[href]');
-    if (!link) return;
+    if (!link) {
+      const cell = (e.target as Element).closest<HTMLTableCellElement>(
+        '[data-table][data-from] > table th, [data-table][data-from] > table td',
+      );
+      if (cell?.isConnected && !editing) startCellEdit(cell);
+      return;
+    }
     e.preventDefault();
     const href = link.getAttribute('href')!;
     if (/^https?:\/\//i.test(href)) void openExternal(href);
@@ -181,7 +372,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
   const onMouseDown = (e: React.MouseEvent) => {
     pressed.current = null;
     const target = e.target as Element;
-    if (e.button !== 0 || target.closest('a[href], .editing, input, button')) return;
+    if (e.button !== 0 || target.closest('a[href], .editing, input, button, [data-table]')) return;
     const hit = editTargetOf(target);
     if (!hit) return;
     const r = hit.el.getBoundingClientRect();
@@ -215,9 +406,14 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
   };
 
   // Callouts: right-click menu and the 🎨 button (PRD P-14).
-  const [menu, setMenu] = useState<(BlockMenuState & { range: [number, number]; target?: RenderedBlock }) | null>(
-    null,
-  );
+  const [menu, setMenu] = useState<
+    | (BlockMenuState & {
+        range: [number, number];
+        target?: RenderedBlock;
+        table?: { from: number; to: number; row: number; col: number };
+      })
+    | null
+  >(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   const openMenu = (x: number, y: number, selected: RenderedBlock[], target?: RenderedBlock) => {
     const group = selected.length > 1 ? selected : target ? [target] : [];
@@ -248,6 +444,23 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     if (editing || (e.target as Element).closest('a[href], .editing')) return;
     const el = (e.target as Element).closest<HTMLElement>('[data-block][data-from]');
     const target = el ? blocks.find((b) => b.from === Number(el.dataset.from)) : undefined;
+    const cell = (e.target as Element).closest<HTMLTableCellElement>('th, td');
+    const pos = cell && target && el?.hasAttribute('data-table') ? cellPosition(cell) : null;
+    if (pos && target) {
+      e.preventDefault();
+      const table = cell!.closest('table')!;
+      setMenu({
+        x: e.clientX,
+        y: e.clientY,
+        wrapCount: 0,
+        single: false,
+        callout: false,
+        range: [target.from, target.to],
+        table: { from: target.from, to: target.to, ...pos },
+        tableInfo: { header: pos.row === 0, canDeleteColumn: (table.rows[0]?.cells.length ?? 0) > 1 },
+      });
+      return;
+    }
     const selected = selectedBlocks();
     if (!target && selected.length < 2) return;
     e.preventDefault();
@@ -325,10 +538,13 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     const folded = hiddenCount !== undefined;
     let html = heading ? withFoldButton(block.html, folded, headingText(block.html)) : block.html;
     if (editable && isCalloutHtml(html)) html = withColorButton(html);
+    const table = editable && isTableHtml(html);
     return (
       <div
         key={`${i}-${block.from}`}
         data-block
+        data-table={table ? '' : undefined}
+        title={table ? '셀을 클릭해서 편집 · 오른쪽 클릭: 행·열 추가/삭제 · 열 경계를 끌어 너비 조절' : undefined}
         data-from={editable ? block.from : undefined}
         data-folded={folded ? hiddenCount : undefined}
         className={`preview-sub${heading ? ' foldable' : ''}`}
@@ -382,15 +598,15 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
         onClick={onClick}
         onMouseDown={onMouseDown}
         onMouseUp={onMouseUp}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
         onCopy={onCopy}
         onContextMenu={onContextMenu}
       >
         {sections.length === 0 && !editing && (
           <p
             className="preview-empty"
-            onClick={
-              appendable ? () => setEditing({ kind: 'section', from: text.length, to: text.length }) : undefined
-            }
+            onClick={appendable ? () => setEditing({ kind: 'section', from: text.length, to: text.length }) : undefined}
           >
             {appendable ? '빈 문서입니다. 클릭해서 쓰기 시작하세요.' : '(내용 없음)'}
           </p>
@@ -408,7 +624,16 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
           </div>
         )}
       </article>
-      {menu && <BlockMenu menu={menu} onWrap={wrap} onColor={recolor} onUnwrap={unwrap} onClose={closeMenu} />}
+      {menu && (
+        <BlockMenu
+          menu={menu}
+          onWrap={wrap}
+          onColor={recolor}
+          onUnwrap={unwrap}
+          onTable={tableOp}
+          onClose={closeMenu}
+        />
+      )}
       {appendable && sections.length > 0 && (
         // Kept in place (hidden) while editing: removing it shortened the page and made it jump.
         <button

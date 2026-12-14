@@ -133,8 +133,7 @@ export function BlockEditor({
             const view = ctx.get(editorViewCtx);
             const root = rootRef.current;
             const box = root?.getBoundingClientRect();
-            const hit =
-              caret && box ? view.posAtCoords({ left: box.left + caret.x, top: box.top + caret.y }) : null;
+            const hit = caret && box ? view.posAtCoords({ left: box.left + caret.x, top: box.top + caret.y }) : null;
             const selection = hit
               ? TextSelection.near(view.state.doc.resolve(hit.pos))
               : Selection.atEnd(view.state.doc);
@@ -166,6 +165,8 @@ export function BlockEditor({
   useEffect(() => {
     const root = rootRef.current!;
     const onKey = (e: KeyboardEvent) => {
+      // Esc while a Korean syllable is being composed only cancels the composition (IME).
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
         e.preventDefault();
         e.stopPropagation();
@@ -187,9 +188,7 @@ export function BlockEditor({
     };
   }, []);
 
-  return (
-    <div className="block-editor" ref={rootRef} style={holdHeight ? { minHeight: holdHeight } : undefined} />
-  );
+  return <div className="block-editor" ref={rootRef} style={holdHeight ? { minHeight: holdHeight } : undefined} />;
 }
 
 const CREPE_KOREAN = {

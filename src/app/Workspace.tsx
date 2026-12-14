@@ -6,7 +6,8 @@ import { ImageBaseContext } from './localImages';
 import { SidebarResizer } from './explorer/SidebarResizer';
 import { useSidebarWidth } from './explorer/sidebarWidth';
 import { isTextInput } from './dom';
-import { THEME_LABEL, type ThemePref } from './theme';
+import { DOC_WIDTHS, DOC_WIDTH_LABEL, THEME_LABEL, type DocWidth, type ThemePref } from './theme';
+import { ViewErrorBoundary } from './ViewErrorBoundary';
 import { MenuBar, type MenuDef } from './MenuBar';
 import { TabBar, type TabDrag } from './TabBar';
 import { EditorView, MirrorEditor, type EditorHandle } from './modes/EditorView';
@@ -137,10 +138,20 @@ interface WorkspaceProps {
   onExplorerChange: (visible: boolean) => void;
   theme: ThemePref;
   onSetTheme: (theme: ThemePref) => void;
+  docWidth: DocWidth;
+  onSetDocWidth: (width: DocWidth) => void;
   dark: boolean;
 }
 
-export function Workspace({ explorerVisible, onExplorerChange, theme, onSetTheme, dark }: WorkspaceProps) {
+export function Workspace({
+  explorerVisible,
+  onExplorerChange,
+  theme,
+  onSetTheme,
+  docWidth,
+  onSetDocWidth,
+  dark,
+}: WorkspaceProps) {
   const [rootPath, setRootPath] = useState<string | null>(null);
   const [docs, setDocs] = useState<Doc[]>([]);
   const [panes, setPanes] = useState<Pane[]>(() => [{ id: 1, tabs: [], active: null, mode: readMode() }]);
@@ -881,6 +892,12 @@ export function Workspace({ explorerVisible, onExplorerChange, theme, onSetTheme
           run: () => onSetTheme(t),
           checked: theme === t,
         })),
+        null,
+        ...DOC_WIDTHS.map((w) => ({
+          label: `문서 너비: ${DOC_WIDTH_LABEL[w]}`,
+          run: () => onSetDocWidth(w),
+          checked: docWidth === w,
+        })),
       ],
     },
   ];
@@ -993,29 +1010,33 @@ export function Workspace({ explorerVisible, onExplorerChange, theme, onSetTheme
                         />
                       )}
                       {pane.mode === 'preview' && (
-                        <PreviewView
-                          key={`preview:${paneDoc.id}`}
-                          text={paneDoc.text}
-                          fileName={stripExt(docName(paneDoc))}
-                          onEdit={(edit) => applyEditTo(paneDoc.id, edit)}
-                          getInitialAnchor={getInitialAnchor(pane.id, paneDoc.id)}
-                          onAnchorChange={onAnchorChange(pane.id, paneDoc.id)}
-                          handle={modeHandleFor(pane.id)}
-                          viewState={mindMapState(paneDoc.id)}
-                        />
+                        <ViewErrorBoundary key={`preview:${paneDoc.id}`} label="Preview">
+                          <PreviewView
+                            key={`preview:${paneDoc.id}`}
+                            text={paneDoc.text}
+                            fileName={stripExt(docName(paneDoc))}
+                            onEdit={(edit) => applyEditTo(paneDoc.id, edit)}
+                            getInitialAnchor={getInitialAnchor(pane.id, paneDoc.id)}
+                            onAnchorChange={onAnchorChange(pane.id, paneDoc.id)}
+                            handle={modeHandleFor(pane.id)}
+                            viewState={mindMapState(paneDoc.id)}
+                          />
+                        </ViewErrorBoundary>
                       )}
                       {pane.mode === 'mindmap' && (
-                        <MindMapView
-                          key={`mindmap:${paneDoc.id}`}
-                          text={paneDoc.text}
-                          fileName={stripExt(docName(paneDoc))}
-                          onEdit={(edit) => applyEditTo(paneDoc.id, edit)}
-                          getInitialAnchor={getInitialAnchor(pane.id, paneDoc.id)}
-                          onAnchorChange={onAnchorChange(pane.id, paneDoc.id)}
-                          handle={modeHandleFor(pane.id)}
-                          dark={dark}
-                          viewState={mindMapState(paneDoc.id)}
-                        />
+                        <ViewErrorBoundary key={`mindmap:${paneDoc.id}`} label="MindMap">
+                          <MindMapView
+                            key={`mindmap:${paneDoc.id}`}
+                            text={paneDoc.text}
+                            fileName={stripExt(docName(paneDoc))}
+                            onEdit={(edit) => applyEditTo(paneDoc.id, edit)}
+                            getInitialAnchor={getInitialAnchor(pane.id, paneDoc.id)}
+                            onAnchorChange={onAnchorChange(pane.id, paneDoc.id)}
+                            handle={modeHandleFor(pane.id)}
+                            dark={dark}
+                            viewState={mindMapState(paneDoc.id)}
+                          />
+                        </ViewErrorBoundary>
                       )}
                     </ImageBaseContext.Provider>
                   ) : paneDoc?.status === 'loading' ? (

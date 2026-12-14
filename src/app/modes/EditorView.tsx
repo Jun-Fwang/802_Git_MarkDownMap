@@ -324,7 +324,12 @@ const editorTheme = CMView.theme({
   '&': { height: '100%', backgroundColor: 'var(--bg)', color: 'var(--fg)', fontSize: '15px' },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.7' },
-  '.cm-content': { maxWidth: '860px', margin: '0 auto', padding: '24px 32px 40vh', caretColor: 'var(--fg)' },
+  '.cm-content': {
+    maxWidth: 'var(--doc-width, 860px)',
+    margin: '0 auto',
+    padding: '24px 32px 40vh',
+    caretColor: 'var(--fg)',
+  },
   '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--fg) 4%, transparent)' },
   '.cm-selectionBackground, &.cm-focused .cm-selectionBackground, ::selection': {
     backgroundColor: 'color-mix(in srgb, var(--accent) 30%, transparent) !important',
