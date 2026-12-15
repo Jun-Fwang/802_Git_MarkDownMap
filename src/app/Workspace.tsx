@@ -9,6 +9,7 @@ import { isTextInput } from './dom';
 import { DOC_WIDTHS, DOC_WIDTH_LABEL, THEME_LABEL, type DocWidth, type ThemePref } from './theme';
 import { ViewErrorBoundary } from './ViewErrorBoundary';
 import { MenuBar, type MenuDef } from './MenuBar';
+import { ShortcutsDialog } from './ShortcutsDialog';
 import { TabBar, type TabDrag } from './TabBar';
 import { EditorView, MirrorEditor, type EditorHandle } from './modes/EditorView';
 import { MindMapView } from './modes/MindMapView';
@@ -140,6 +141,9 @@ interface WorkspaceProps {
   onSetTheme: (theme: ThemePref) => void;
   docWidth: DocWidth;
   onSetDocWidth: (width: DocWidth) => void;
+  /** Window zoom (1 = 100 %) and a step: 1 in, -1 out, 0 back to 100 % (PRD C-18). */
+  zoom: number;
+  onZoom: (dir: 1 | -1 | 0) => void;
   dark: boolean;
 }
 
@@ -150,9 +154,12 @@ export function Workspace({
   onSetTheme,
   docWidth,
   onSetDocWidth,
+  zoom,
+  onZoom,
   dark,
 }: WorkspaceProps) {
   const [rootPath, setRootPath] = useState<string | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [docs, setDocs] = useState<Doc[]>([]);
   const [panes, setPanes] = useState<Pane[]>(() => [{ id: 1, tabs: [], active: null, mode: readMode() }]);
   /** The side the user worked in last: shortcuts, the toolbar and the title follow it. */
@@ -761,6 +768,18 @@ export function Workspace({
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
+  // F1: the shortcut list (PRD C-19).
+  const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'F1' || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+      e.preventDefault();
+      setShortcutsOpen((open) => !open);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // Ctrl+S saves from any mode. Outside the Editor, Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) use the
   // editor's history too, so there is one undo history for every mode (PRD C-5).
   useEffect(() => {
@@ -920,7 +939,15 @@ export function Workspace({
           run: () => onSetDocWidth(w),
           checked: docWidth === w,
         })),
+        null,
+        { label: '확대', shortcut: 'Ctrl++', run: () => onZoom(1) },
+        { label: '축소', shortcut: 'Ctrl+-', run: () => onZoom(-1) },
+        { label: `원래 크기 (지금 ${Math.round(zoom * 100)}%)`, shortcut: 'Ctrl+0', run: () => onZoom(0) },
       ],
+    },
+    {
+      label: '도움말',
+      items: [{ label: '단축키 보기', shortcut: 'F1', run: () => setShortcutsOpen(true) }],
     },
   ];
 
@@ -1127,8 +1154,14 @@ export function Workspace({
           <span>{doc ? fileName : '열린 문서 없음'}</span>
         )}
         {notice && <span className="status-notice">{notice}</span>}
+        {zoom !== 1 && (
+          <button className="status-zoom" title="원래 크기로 (Ctrl+0)" onClick={() => onZoom(0)}>
+            {Math.round(zoom * 100)}%
+          </button>
+        )}
         <span className="status-mode">{MODES.find((m) => m.id === mode)!.label}</span>
       </footer>
+      {shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
     </div>
   );
 }

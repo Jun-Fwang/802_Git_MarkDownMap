@@ -76,17 +76,22 @@ const build = (t: Table) => t.lines.join(t.eol) + t.end;
  * viewers show as a line break.
  */
 export function escapeCell(value: string): string {
-  return value
-    .trim()
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .join('<br>')
-    .replace(/(?<!\\)\|/g, '\\|');
+  const lines = value.split(/\r?\n/).map((line) => (line.trim() ? line : ''));
+  while (lines.length && !lines[0]) lines.shift();
+  while (lines.length && !lines[lines.length - 1]) lines.pop();
+  return (
+    lines
+      // A table cell drops spaces at its edges (and at a line's edges after `<br>`):
+      // keep the ones typed there as `&nbsp;`, which every viewer shows.
+      .map((line) => line.replace(/^[ \t]+|[ \t]+$/g, (s) => '&nbsp;'.repeat(s.length)))
+      .join('<br>')
+      .replace(/(?<!\\)\|/g, '\\|')
+  );
 }
 
-/** A cell's source as it is edited: its `<br>`s as line breaks. */
+/** A cell's source as it is edited: its `<br>`s as line breaks and `&nbsp;`s as spaces. */
 export function cellEditText(raw: string): string {
-  return raw.replace(/<br\s*\/?>/gi, '\n');
+  return raw.replace(/<br\s*\/?>/gi, '\n').replace(/&nbsp;|&#160;|&#xa0;/gi, ' ');
 }
 
 /** Every cell's markdown source, row by row (rows padded / cut to the column count). */

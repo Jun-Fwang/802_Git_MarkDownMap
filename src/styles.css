@@ -182,6 +182,110 @@ a {
   color: #cf222e;
 }
 
+.status-zoom {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.status-zoom:hover {
+  color: var(--fg);
+}
+
+/* 도움말 > 단축키 보기 (PRD C-19) */
+.shortcuts-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 35%);
+}
+
+.shortcuts-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(860px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 25%);
+}
+
+.shortcuts-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.shortcuts-dialog h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.shortcuts-close {
+  border: 0;
+  background: none;
+  color: var(--fg-muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.shortcuts-close:hover {
+  color: var(--fg);
+}
+
+.shortcuts-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 6px 28px;
+  padding: 6px 18px 18px;
+  overflow: auto;
+}
+
+.shortcuts-groups h3 {
+  margin: 14px 0 6px;
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.shortcuts-groups dl {
+  margin: 0;
+}
+
+.shortcuts-groups dl > div {
+  display: flex;
+  gap: 12px;
+  padding: 3px 0;
+  font-size: 13px;
+}
+
+.shortcuts-groups dt {
+  flex: 0 0 200px;
+}
+
+.shortcuts-groups dd {
+  margin: 0;
+}
+
+.shortcuts-groups kbd {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-soft);
+}
+
 [hidden] {
   display: none !important;
 }
@@ -553,6 +657,8 @@ kbd {
 .markdown-body td {
   padding: 6px 13px;
   border: 1px solid var(--border);
+  /* Spaces typed in a cell show as typed (HTML would fold a run of them into one). */
+  white-space: pre-wrap;
 }
 
 .markdown-body th {

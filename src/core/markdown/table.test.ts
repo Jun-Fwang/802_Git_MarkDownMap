@@ -44,11 +44,11 @@ describe('setTableCell', () => {
   });
 
   it('returns the source unchanged when the cell is the same', () => {
-    expect(setTableCell(TABLE, 1, 1, ' 1 ')).toBe(TABLE);
+    expect(setTableCell(TABLE, 1, 1, '1')).toBe(TABLE);
   });
 
   it('stores a line break in a cell as <br> and edits it as one', () => {
-    const out = setTableCell(TABLE, 1, 0, ' 첫 줄 \n둘째 줄\n')!;
+    const out = setTableCell(TABLE, 1, 0, '첫 줄\n둘째 줄\n')!;
     expect(out.split('\n')[2]).toBe('| 첫 줄<br>둘째 줄 | 1 |');
     expect(cellEditText(tableCells(out)![1][0])).toBe('첫 줄\n둘째 줄');
     expect(cellEditText('a<BR/>b<br />c')).toBe('a\nb\nc');
@@ -101,6 +101,13 @@ describe('rows and columns', () => {
 });
 
 describe('escapeCell', () => {
+  it('keeps spaces at the edges of a cell and its lines as &nbsp;', () => {
+    expect(escapeCell('  사과  배 ')).toBe('&nbsp;&nbsp;사과  배&nbsp;');
+    expect(escapeCell('\n a\n  \n b \n\n')).toBe('&nbsp;a<br><br>&nbsp;b&nbsp;');
+    expect(escapeCell('   ')).toBe('');
+    expect(cellEditText('&nbsp;&nbsp;사과  배&NBSP;')).toBe('  사과  배 ');
+  });
+
   it('leaves escaped pipes alone', () => {
     expect(escapeCell('a \\| b || c')).toBe('a \\| b \\|\\| c');
   });

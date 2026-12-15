@@ -26,10 +26,11 @@
 ├── src-tauri/          # Tauri(Rust): 창, 파일 입출력·자동 업데이트 플러그인, 권한(capabilities/default.json)
 ├── e2e/                # Playwright 시나리오
 └── src/
-    ├── main.tsx, App.tsx        # 앱 시작, 탐색기 표시·테마 설정, Ctrl+E
+    ├── main.tsx, App.tsx        # 앱 시작, 탐색기 표시·테마 설정, Ctrl+E, 화면 확대·축소(Ctrl +/-/0, Ctrl+휠)
     ├── app/
     │   ├── Workspace.tsx        # 메뉴 내용, 화면(pane, 최대 2)별 탭 목록·활성 탭(항상 탭 1개 이상), 탐색기, 상태 표시줄
-    │   ├── MenuBar.tsx          # 메모장식 글자 메뉴 줄 (파일·편집·보기) + 오른쪽 모드 전환 (PRD C-15)
+    │   ├── MenuBar.tsx          # 메모장식 글자 메뉴 줄 (파일·편집·보기·도움말) + 오른쪽 모드 전환 (PRD C-15)
+    │   ├── ShortcutsDialog.tsx  # 도움말 > 단축키 보기 (F1, PRD C-19)
     │   ├── TabBar.tsx           # 파일 탭 (전환·닫기·순서 이동·분할, + 새 탭)
     │   ├── explorer/            # 탐색기 사이드바, 폭 조절
     │   ├── modes/               # EditorView / PreviewView(BlockEditor·BlockMenu·tableEditing) / MindMapView, 테마·제스처
@@ -42,7 +43,8 @@
     │   ├── explorer/            # 항목 정렬·필터
     │   ├── markdown/            # 파싱, 렌더링, 블록 분할, 콜아웃, 표 셀·행·열 편집, 굵게 토글(bold), `<br>` 줄바꿈(lineBreak), 사진 경로, HTML → 마크다운
     │   ├── outline/             # 마크다운 → OutlineTree, 접기, 탐색, 노드 스타일 주석
-    │   └── treeOps/             # 트리 조작 → 원문 텍스트 변경
+    │   ├── treeOps/             # 트리 조작 → 원문 텍스트 변경
+    │   └── zoom.ts              # 화면 확대·축소 단계, 키 판별 (PRD C-18)
     └── types/
 ```
 
@@ -58,7 +60,7 @@
 ## 4. 실행 흐름
 
 ```
-App.tsx ─ Workspace ─ MenuBar (파일·편집·보기, 모드 전환)
+App.tsx ─ Workspace ─ MenuBar (파일·편집·보기·도움말, 모드 전환)
             ├─ pane 1~2 ─ TabBar ─ 탭 = 열린 파일(문서 상태)
             ├─ Explorer (기본 숨김) ─ core/fs (Tauri 파일 시스템 또는 메모리 데모)
             └─ 활성 모드 뷰

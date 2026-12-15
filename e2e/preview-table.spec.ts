@@ -114,6 +114,26 @@ test('Ctrl+Enter breaks a line in a cell, stored as <br>; ↑/↓ go through its
   await page.keyboard.press('Escape');
 });
 
+test('spaces typed in a cell are kept and shown: at its edges as &nbsp;', async ({ page }) => {
+  await openDoc(page);
+  await cell(page, 2, 0).click(); // 배
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.type('  ');
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('  배');
+  await page.keyboard.press('Enter');
+  expect(await sourceText(page)).toContain('| &nbsp;&nbsp;배  배 | 2 |');
+  const shown = await cell(page, 2, 0).evaluate((el) => ({
+    text: el.textContent,
+    space: getComputedStyle(el).whiteSpace,
+  }));
+  expect(shown).toEqual({ text: '\u00a0\u00a0배  배', space: 'pre-wrap' });
+  // Edited again: plain spaces, as typed.
+  await cell(page, 2, 0).click();
+  await expect(cell(page, 2, 0)).toHaveText('  배  배');
+  await page.keyboard.press('Escape');
+});
+
 test('Ctrl+B makes the selected text of a cell bold', async ({ page }) => {
   await openDoc(page);
   await cell(page, 2, 0).click(); // 배
