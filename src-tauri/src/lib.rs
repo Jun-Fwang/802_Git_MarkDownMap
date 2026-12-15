@@ -38,6 +38,18 @@ fn allow_parent_folder(app: tauri::AppHandle, path: String) -> Result<Option<Str
     Ok(Some(parent.to_string_lossy().into_owned()))
 }
 
+/// Whether this is the portable exe rather than an installed copy. The installer leaves
+/// `uninstall.exe` next to the app; the portable exe has none. Auto update runs the
+/// installer, which would add an installed copy instead of updating the portable one,
+/// so the portable exe skips it (MarkDownMap_Run.bat fetches the latest version instead).
+#[tauri::command]
+fn is_portable() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| !dir.join("uninstall.exe").exists()))
+        .unwrap_or(false)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -49,7 +61,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         // Checks GitHub Releases for a newer version (latest.json, signed).
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![read_image, allow_parent_folder])
+        .invoke_handler(tauri::generate_handler![read_image, allow_parent_folder, is_portable])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

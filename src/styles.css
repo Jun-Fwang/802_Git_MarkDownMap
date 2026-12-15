@@ -1873,8 +1873,11 @@ body.resizing-panes {
 }
 
 /* ---------- tables in the Preview (PRD P-17, P-18) ---------- */
+/* A table wider than the page is not scrolled inside its block (that scrollbar sits
+   below the table, off screen for a tall one): it overflows, and the Preview's own
+   horizontal scrollbar at the bottom of the window scrolls it. */
 .markdown-body [data-table] {
-  overflow-x: auto;
+  overflow-x: visible;
 }
 
 .markdown-body [data-table] th,

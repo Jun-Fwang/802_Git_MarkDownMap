@@ -80,6 +80,24 @@ test("dragging a column's edge sets its width, kept outside the file", async ({ 
   expect(Math.round((await first.boundingBox())!.width)).toBe(Math.round(width));
 });
 
+test('a table wider than the page scrolls with the Preview, not inside its block', async ({ page }) => {
+  await openDoc(page);
+  const first = cell(page, 0, 0);
+  const box = (await first.boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width - 2, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width + 1200, y, { steps: 5 });
+  await page.mouse.up();
+  const sizes = await page.evaluate(() => {
+    const block = document.querySelector<HTMLElement>('[data-table]')!;
+    const scroll = document.querySelector<HTMLElement>('.preview-scroll')!;
+    return { block: getComputedStyle(block).overflowX, pane: scroll.scrollWidth - scroll.clientWidth };
+  });
+  expect(sizes.block).toBe('visible'); // no scrollbar of its own, below the table
+  expect(sizes.pane).toBeGreaterThan(300);
+});
+
 test('보기 > 문서 너비 sets the width of the document column', async ({ page }) => {
   await openDoc(page);
   const body = page.locator('.preview-scroll .markdown-body');

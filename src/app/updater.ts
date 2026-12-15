@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { ask, message } from '@tauri-apps/plugin-dialog';
 import { check } from '@tauri-apps/plugin-updater';
 import { isDesktop } from '../core/fs';
@@ -7,9 +8,15 @@ import { isDesktop } from '../core/fs';
  * whether a newer version exists. If the user agrees it is downloaded in the
  * background, and installed (the app restarts) once unsaved changes are dealt with.
  * Offline or any other failure is silent: the app just keeps running.
+ * The portable exe is never asked: installing would add a second, installed copy.
  */
 export async function checkForUpdate(hasUnsaved: () => string | null): Promise<void> {
   if (!isDesktop) return;
+  try {
+    if (await invoke<boolean>('is_portable')) return;
+  } catch {
+    return;
+  }
   let update;
   try {
     update = await check();
