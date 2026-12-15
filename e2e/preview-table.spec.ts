@@ -80,6 +80,30 @@ test("dragging a column's edge sets its width, kept outside the file", async ({ 
   expect(Math.round((await first.boundingBox())!.width)).toBe(Math.round(width));
 });
 
+test('arrow keys and Shift+Enter move between cells', async ({ page }) => {
+  await openDoc(page);
+  await cell(page, 2, 0).click(); // 배, caret at the end
+  await page.keyboard.press('Shift+Enter');
+  await expect(cell(page, 1, 0)).toHaveClass(/cell-editing/);
+  await page.keyboard.press('ArrowUp');
+  await expect(cell(page, 0, 0)).toHaveClass(/cell-editing/);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(cell(page, 2, 0)).toHaveClass(/cell-editing/);
+  // → inside the text moves the caret; at its end, to the next cell, caret at its start.
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
+  await expect(cell(page, 2, 0)).toHaveClass(/cell-editing/);
+  await page.keyboard.press('ArrowRight');
+  await expect(cell(page, 2, 1)).toHaveClass(/cell-editing/);
+  await page.keyboard.type('1');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect(cell(page, 2, 0)).toHaveClass(/cell-editing/);
+  await page.keyboard.press('Escape');
+  expect(await sourceText(page)).toBe('# 표\n\n| 이름 | 값 |\n| --- | ---: |\n| 사과 | **1** |\n| 배 | 12 |\n');
+});
+
 test('Enter while a Korean syllable is being composed saves it in that cell', async ({ page }) => {
   await openDoc(page);
   await cell(page, 1, 0).click();

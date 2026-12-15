@@ -62,6 +62,22 @@ interface BlockListProps {
   onToggleFold?: (key: string) => void;
 }
 
+/** The cell to edit next, and where its caret goes. */
+type NextCell = { row: number; col: number; atStart?: boolean };
+
+/** Keys that move to another cell (some only from the start / end of the text). */
+const MOVE_KEYS = new Set(['Enter', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+
+/** The caret's offset in `el`'s text, or null when text is selected or the caret is elsewhere. */
+function caretOffset(el: HTMLElement): number | null {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || !sel.isCollapsed || !el.contains(sel.anchorNode)) return null;
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.setEnd(sel.anchorNode!, sel.anchorOffset);
+  return range.toString().length;
+}
+
 /** What is being edited: a heading section (P-15), or the content of one callout (P-14). */
 interface Editing {
   kind: 'section' | 'callout';
@@ -153,7 +169,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
 
   // ----- table cells, edited in place (PRD P-17) -----
   const cellEdit = useRef<CellEdit | null>(null);
-  const pendingCell = useRef<{ from: number; row: number; col: number } | null>(null);
+  const pendingCell = useRef<({ from: number } & NextCell) | null>(null);
   /** Clicks to ignore: the one ending a column drag. */
   const skipClick = useRef(false);
 
@@ -167,7 +183,8 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     blur: () => cellHandlers.current.blur(),
   });
 
-  const startCellEdit = (cell: HTMLTableCellElement) => {
+  /** `atStart`: the caret goes to the start of the text (arriving with →), else the end. */
+  const startCellEdit = (cell: HTMLTableCellElement, atStart = false) => {
     if (cellEdit.current?.el === cell) return;
     finishCellEdit(true);
     const blockEl = cell.closest<HTMLElement>('[data-table][data-from]');
@@ -189,11 +206,12 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     cell.focus();
     const sel = window.getSelection();
     sel?.selectAllChildren(cell);
-    sel?.collapseToEnd();
+    if (atStart) sel?.collapseToStart();
+    else sel?.collapseToEnd();
   };
 
   /** Ends the cell edit; saved unless `save` is false. `next`: the cell to edit afterwards. */
-  const finishCellEdit = (save: boolean, next?: { row: number; col: number }) => {
+  const finishCellEdit = (save: boolean, next?: NextCell) => {
     const c = cellEdit.current;
     if (!c) return;
     cellEdit.current = null;
@@ -211,7 +229,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
       if (changed) pendingCell.current = { from: c.from, ...next };
       else {
         const cell = cellAt(table, next.row, next.col);
-        if (cell) queueMicrotask(() => startCellEdit(cell));
+        if (cell) queueMicrotask(() => startCellEdit(cell, next.atStart));
       }
     }
     if (changed) apply({ from: c.from, to: c.to, insert: updated });
@@ -224,12 +242,12 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     const table = c.el.closest('table');
     const rows = table?.rows.length ?? 1;
     const cols = c.el.parentElement ? (c.el.parentElement as HTMLTableRowElement).cells.length : 1;
-    let next: { row: number; col: number } | undefined;
-    // Korean IME: Enter / Tab while a syllable is being composed first commits it, and
+    let next: NextCell | undefined;
+    // Korean IME: a moving key while a syllable is being composed first commits it, and
     // the committed text lands after this keydown. Acting now would save the cell
     // without it and type it into the next cell, so the key waits for compositionend.
     if (e.isComposing || e.keyCode === 229) {
-      if (e.key === 'Enter' || e.key === 'Tab') {
+      if (MOVE_KEYS.has(e.key)) {
         e.preventDefault();
         e.stopPropagation();
         const key = new KeyboardEvent('keydown', { key: e.key, shiftKey: e.shiftKey });
@@ -251,8 +269,20 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
       const step = e.shiftKey ? -1 : 1;
       const i = c.row * cols + c.col + step;
       if (i >= 0 && i < rows * cols) next = { row: Math.floor(i / cols), col: i % cols };
-    } else if (e.key === 'Enter') {
-      if (c.row + 1 < rows) next = { row: c.row + 1, col: c.col };
+    } else if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const up = e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey);
+      const row = c.row + (up ? -1 : 1);
+      if (row >= 0 && row < rows) next = { row, col: c.col };
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      // Inside the text the caret moves as usual; from its start / end, to the next cell.
+      if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+      const right = e.key === 'ArrowRight';
+      const caret = caretOffset(c.el);
+      const length = (c.el.textContent ?? '').length;
+      if (caret === null || caret !== (right ? length : 0)) return;
+      const col = c.col + (right ? 1 : -1);
+      if (col < 0 || col >= cols) return;
+      next = { row: c.row, col, atStart: right };
     } else return;
     e.preventDefault();
     e.stopPropagation();
@@ -317,7 +347,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     if (next) {
       const table = article.querySelector<HTMLTableElement>(`[data-table][data-from="${next.from}"] > table`);
       const cell = table && cellAt(table, next.row, next.col);
-      if (cell) startCellEdit(cell);
+      if (cell) startCellEdit(cell, next.atStart);
     }
   });
 
@@ -573,7 +603,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
         key={`${i}-${block.from}`}
         data-block
         data-table={table ? '' : undefined}
-        title={table ? '셀을 클릭해서 편집 · 오른쪽 클릭: 행·열 추가/삭제 · 열 경계를 끌어 너비 조절' : undefined}
+        title={table ? '셀을 클릭해서 편집 (Tab·Enter·방향키로 셀 이동) · 오른쪽 클릭: 행·열 추가/삭제 · 열 경계를 끌어 너비 조절' : undefined}
         data-from={editable ? block.from : undefined}
         data-folded={folded ? hiddenCount : undefined}
         className={`preview-sub${heading ? ' foldable' : ''}`}
