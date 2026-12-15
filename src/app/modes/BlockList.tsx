@@ -157,6 +157,16 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
   /** Clicks to ignore: the one ending a column drag. */
   const skipClick = useRef(false);
 
+  /** The latest render's cell handlers; the cell's listeners stay the same functions. */
+  const cellHandlers = useRef<{ key: (e: KeyboardEvent) => void; blur: () => void }>({
+    key: () => {},
+    blur: () => {},
+  });
+  const cellListeners = useRef({
+    key: (e: KeyboardEvent) => cellHandlers.current.key(e),
+    blur: () => cellHandlers.current.blur(),
+  });
+
   const startCellEdit = (cell: HTMLTableCellElement) => {
     if (cellEdit.current?.el === cell) return;
     finishCellEdit(true);
@@ -174,8 +184,8 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     } catch {
       cell.contentEditable = 'true';
     }
-    cell.addEventListener('keydown', onCellKey);
-    cell.addEventListener('blur', onCellBlur);
+    cell.addEventListener('keydown', cellListeners.current.key);
+    cell.addEventListener('blur', cellListeners.current.blur);
     cell.focus();
     const sel = window.getSelection();
     sel?.selectAllChildren(cell);
@@ -188,8 +198,8 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     if (!c) return;
     cellEdit.current = null;
     const value = (c.el.textContent ?? '').replace(/\u00a0/g, ' ');
-    c.el.removeEventListener('keydown', onCellKey);
-    c.el.removeEventListener('blur', onCellBlur);
+    c.el.removeEventListener('keydown', cellListeners.current.key);
+    c.el.removeEventListener('blur', cellListeners.current.blur);
     c.el.removeAttribute('contenteditable');
     c.el.classList.remove('cell-editing');
     // Put the rendered cell back first: an edit that renders the same html would not redraw it.
@@ -215,6 +225,22 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     const rows = table?.rows.length ?? 1;
     const cols = c.el.parentElement ? (c.el.parentElement as HTMLTableRowElement).cells.length : 1;
     let next: { row: number; col: number } | undefined;
+    // Korean IME: Enter / Tab while a syllable is being composed first commits it, and
+    // the committed text lands after this keydown. Acting now would save the cell
+    // without it and type it into the next cell, so the key waits for compositionend.
+    if (e.isComposing || e.keyCode === 229) {
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        e.stopPropagation();
+        const key = new KeyboardEvent('keydown', { key: e.key, shiftKey: e.shiftKey });
+        c.el.addEventListener(
+          'compositionend',
+          () => setTimeout(() => cellEdit.current === c && cellHandlers.current.key(key), 0),
+          { once: true },
+        );
+      }
+      return;
+    }
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -233,6 +259,9 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     finishCellEdit(true, next);
   };
   const onCellBlur = () => finishCellEdit(true);
+  useEffect(() => {
+    cellHandlers.current = { key: onCellKey, blur: onCellBlur };
+  });
 
   /** Row / column changes from the right-click menu. */
   const tableOp = (op: TableOp) => {

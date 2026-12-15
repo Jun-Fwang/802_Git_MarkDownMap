@@ -80,6 +80,27 @@ test("dragging a column's edge sets its width, kept outside the file", async ({ 
   expect(Math.round((await first.boundingBox())!.width)).toBe(Math.round(width));
 });
 
+test('Enter while a Korean syllable is being composed saves it in that cell', async ({ page }) => {
+  await openDoc(page);
+  await cell(page, 1, 0).click();
+  await page.keyboard.press('End');
+  const cdp = await page.context().newCDPSession(page);
+  // What the IME does: the syllable is composed, Enter arrives during it, then it is committed.
+  await cdp.send('Input.imeSetComposition', { text: '가', selectionStart: 1, selectionEnd: 1 });
+  await cdp.send('Input.dispatchKeyEvent', {
+    type: 'rawKeyDown',
+    key: 'Enter',
+    code: 'Enter',
+    windowsVirtualKeyCode: 229,
+  });
+  await cdp.send('Input.insertText', { text: '가' });
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await expect(cell(page, 2, 0)).toHaveClass(/cell-editing/);
+  await expect(cell(page, 2, 0)).toHaveText('배');
+  await page.keyboard.press('Escape');
+  expect(await sourceText(page)).toBe('# 표\n\n| 이름 | 값 |\n| --- | ---: |\n| 사과가 | **1** |\n| 배 | 2 |\n');
+});
+
 test('a table wider than the page scrolls with the Preview, not inside its block', async ({ page }) => {
   await openDoc(page);
   const first = cell(page, 0, 0);
