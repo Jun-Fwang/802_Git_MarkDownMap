@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   deleteTableColumn,
   deleteTableRow,
+  cellEditText,
   escapeCell,
   insertTableColumn,
   insertTableRow,
@@ -46,8 +47,15 @@ describe('setTableCell', () => {
     expect(setTableCell(TABLE, 1, 1, ' 1 ')).toBe(TABLE);
   });
 
+  it('stores a line break in a cell as <br> and edits it as one', () => {
+    const out = setTableCell(TABLE, 1, 0, ' 첫 줄 \n둘째 줄\n')!;
+    expect(out.split('\n')[2]).toBe('| 첫 줄<br>둘째 줄 | 1 |');
+    expect(cellEditText(tableCells(out)![1][0])).toBe('첫 줄\n둘째 줄');
+    expect(cellEditText('a<BR/>b<br />c')).toBe('a\nb\nc');
+  });
+
   it('escapes pipes and joins lines', () => {
-    expect(setTableCell(TABLE, 1, 0, 'x|y\nz')!.split('\n')[2]).toBe('| x\\|y z | 1 |');
+    expect(setTableCell(TABLE, 1, 0, 'x|y\nz')!.split('\n')[2]).toBe('| x\\|y<br>z | 1 |');
   });
 
   it('keeps an empty edge cell without outer pipes', () => {

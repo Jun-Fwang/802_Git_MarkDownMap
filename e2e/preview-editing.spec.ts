@@ -204,7 +204,7 @@ test('copying from the preview gives markdown', async ({ page, context }) => {
   expect(await copy()).toBe('**굵게** 뒷부');
 });
 
-test('Ctrl+B makes text bold while editing in the preview; elsewhere it toggles the explorer', async ({ page }) => {
+test('Ctrl+B makes text bold while editing in the preview; Ctrl+E toggles the explorer', async ({ page }) => {
   await openDoc(page);
   const workspace = page.locator('.workspace');
   await expect(workspace).not.toHaveClass(/explorer-hidden/);
@@ -222,9 +222,19 @@ test('Ctrl+B makes text bold while editing in the preview; elsewhere it toggles 
   await page.keyboard.press('Control+1');
   expect(await sourceText(page)).toContain('**뒷부분**');
 
-  // Outside it: the explorer.
+  // Ctrl+B no longer touches the explorer; Ctrl+E does.
   await page.keyboard.press('Control+b');
+  await expect(workspace).not.toHaveClass(/explorer-hidden/);
+  await page.keyboard.press('Control+e');
   await expect(workspace).toHaveClass(/explorer-hidden/);
+  await page.keyboard.press('Control+e');
+  await expect(workspace).not.toHaveClass(/explorer-hidden/);
+  // In the source editor Ctrl+B is bold too.
+  await page.locator(EDITOR).click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('\n끝말');
+  for (let i = 0; i < 2; i++) await page.keyboard.press('Shift+ArrowLeft');
   await page.keyboard.press('Control+b');
+  expect(await sourceText(page)).toContain('\n**끝말**');
   await expect(workspace).not.toHaveClass(/explorer-hidden/);
 });

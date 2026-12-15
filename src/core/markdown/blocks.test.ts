@@ -17,6 +17,13 @@ describe('renderBlocks', () => {
     expect(blocks[3].html).toContain('<table>');
   });
 
+  it('shows <br> as a line break (a table cell has no other) and still drops other HTML', () => {
+    const blocks = renderBlocks('| x |\n| - |\n| a<br>b |\n\nc <b>d</b> <script>e</script>\n');
+    expect(blocks[0].html).toContain('<td>a<br>b</td>');
+    expect(blocks[1].html).not.toContain('<b>');
+    expect(blocks[1].html).not.toContain('<script>');
+  });
+
   it('resolves link references defined in another block', () => {
     const blocks = renderBlocks('See [docs][d].\n\n[d]: https://example.com\n');
     expect(blocks[0].html).toBe('<p>See <a href="https://example.com">docs</a>.</p>');

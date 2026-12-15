@@ -60,7 +60,7 @@ test('보기 menu: modes, the explorer and the theme', async ({ page }) => {
   await expect(command(page, '탐색기')).toHaveAttribute('aria-checked', 'false');
   await command(page, '탐색기').click();
   await expect(page.locator('.workspace')).not.toHaveClass(/explorer-hidden/);
-  await page.keyboard.press('Control+b');
+  await page.keyboard.press('Control+e');
   await expect(page.locator('.workspace')).toHaveClass(/explorer-hidden/);
 });
 

@@ -47,14 +47,15 @@ export default function App() {
   useEffect(() => store(THEME_KEY, theme), [theme]);
   useEffect(() => store(DOC_WIDTH_KEY, docWidth), [docWidth]);
 
-  // Ctrl+B: explorer (as in VS Code). The mode shortcuts belong to the focused side (Workspace).
-  // Inside a Preview block editor Ctrl+B is bold, so it is left to the editor there.
+  // Ctrl+E: explorer, everywhere (PRD C-17). Ctrl+B is bold in the editors, so not this.
+  // Stopped here so that the Preview editor does not also take it (inline code there).
+  // The mode shortcuts belong to the focused side (Workspace).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
-      if ((e.target as Element | null)?.closest?.('.block-editor')) return;
-      if (e.key.toLowerCase() === 'b') {
+      if (e.code === 'KeyE' || e.key.toLowerCase() === 'e') {
         e.preventDefault();
+        e.stopPropagation();
         setExplorerVisible((v) => !v);
       }
     };

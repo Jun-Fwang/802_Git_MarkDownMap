@@ -26,7 +26,7 @@
 ├── src-tauri/          # Tauri(Rust): 창, 파일 입출력·자동 업데이트 플러그인, 권한(capabilities/default.json)
 ├── e2e/                # Playwright 시나리오
 └── src/
-    ├── main.tsx, App.tsx        # 앱 시작, 탐색기 표시·테마 설정, Ctrl+B
+    ├── main.tsx, App.tsx        # 앱 시작, 탐색기 표시·테마 설정, Ctrl+E
     ├── app/
     │   ├── Workspace.tsx        # 메뉴 내용, 화면(pane, 최대 2)별 탭 목록·활성 탭(항상 탭 1개 이상), 탐색기, 상태 표시줄
     │   ├── MenuBar.tsx          # 메모장식 글자 메뉴 줄 (파일·편집·보기) + 오른쪽 모드 전환 (PRD C-15)
@@ -40,7 +40,7 @@
     ├── core/                    # UI 없는 순수 로직 (단위 테스트 집중)
     │   ├── fs/                  # FileSystem 추상화: tauriFs(실제) / memoryFs(브라우저 데모), 드롭 처리
     │   ├── explorer/            # 항목 정렬·필터
-    │   ├── markdown/            # 파싱, 렌더링, 블록 분할, 콜아웃, 표 셀·행·열 편집, 사진 경로, HTML → 마크다운
+    │   ├── markdown/            # 파싱, 렌더링, 블록 분할, 콜아웃, 표 셀·행·열 편집, 굵게 토글(bold), `<br>` 줄바꿈(lineBreak), 사진 경로, HTML → 마크다운
     │   ├── outline/             # 마크다운 → OutlineTree, 접기, 탐색, 노드 스타일 주석
     │   └── treeOps/             # 트리 조작 → 원문 텍스트 변경
     └── types/

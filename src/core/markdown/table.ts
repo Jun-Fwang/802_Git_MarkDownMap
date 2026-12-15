@@ -70,12 +70,23 @@ const lineOf = (row: number) => (row === 0 ? 0 : row + 1);
 
 const build = (t: Table) => t.lines.join(t.eol) + t.end;
 
-/** A cell's text as it may be stored: one line, its pipes escaped. */
+/**
+ * A cell's text as it may be stored: one line, its pipes escaped. A table row is one
+ * line, so a line break inside the cell (Ctrl+Enter) is stored as `<br>`, which GFM
+ * viewers show as a line break.
+ */
 export function escapeCell(value: string): string {
   return value
-    .replace(/\r?\n/g, ' ')
-    .replace(/(?<!\\)\|/g, '\\|')
-    .trim();
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .join('<br>')
+    .replace(/(?<!\\)\|/g, '\\|');
+}
+
+/** A cell's source as it is edited: its `<br>`s as line breaks. */
+export function cellEditText(raw: string): string {
+  return raw.replace(/<br\s*\/?>/gi, '\n');
 }
 
 /** Every cell's markdown source, row by row (rows padded / cut to the column count). */

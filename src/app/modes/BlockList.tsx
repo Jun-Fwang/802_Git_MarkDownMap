@@ -24,7 +24,9 @@ import {
   insertTableRow,
   setTableCell,
   tableCells,
+  cellEditText,
 } from '../../core/markdown/table';
+import { applyBold, toggleBold } from '../../core/markdown/bold';
 import type { FoldState } from '../../core/outline/fold';
 import type { Range } from '../../core/outline/outline';
 import type { TextEdit } from '../../core/treeOps/treeOps';
@@ -67,6 +69,75 @@ type NextCell = { row: number; col: number; atStart?: boolean };
 
 /** Keys that move to another cell (some only from the start / end of the text). */
 const MOVE_KEYS = new Set(['Enter', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+
+/** Selection start / end as offsets in `el`'s text (null: the selection is elsewhere). */
+function selectionOffsets(el: HTMLElement): [number, number] | null {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return null;
+  const range = sel.getRangeAt(0);
+  if (!el.contains(range.startContainer) || !el.contains(range.endContainer)) return null;
+  const before = document.createRange();
+  before.selectNodeContents(el);
+  before.setEnd(range.startContainer, range.startOffset);
+  const start = before.toString().length;
+  return [start, start + range.toString().length];
+}
+
+/** Sets `el`'s text and selects `[from, to)` in it. */
+function setCellText(el: HTMLElement, value: string, from: number, to: number) {
+  el.textContent = value;
+  const node = el.firstChild ?? el;
+  const range = document.createRange();
+  range.setStart(node, node === el ? 0 : from);
+  range.setEnd(node, node === el ? 0 : to);
+  const sel = window.getSelection();
+  sel?.removeAllRanges();
+  sel?.addRange(range);
+}
+
+/** Types `insert` over the selection of the cell being edited. */
+function insertCellText(el: HTMLElement, insert: string) {
+  const offsets = selectionOffsets(el);
+  if (!offsets) return;
+  const value = el.textContent ?? '';
+  let text = value.slice(0, offsets[0]) + insert + value.slice(offsets[1]);
+  const caret = offsets[0] + insert.length;
+  // A line break at the very end shows no new line unless something follows it.
+  if (insert === '\n' && caret === text.length) text += '\n';
+  setCellText(el, text, caret, caret);
+}
+
+/** Ctrl+B in a cell: `**` around the selection, or taken away (PRD C-17). */
+function boldInCell(el: HTMLElement) {
+  const offsets = selectionOffsets(el);
+  if (!offsets) return;
+  const value = el.textContent ?? '';
+  const edit = toggleBold(value, offsets[0], offsets[1]);
+  setCellText(el, applyBold(value, edit), edit.selFrom, edit.selTo);
+}
+
+/**
+ * Whether the caret is on the cell's first (`up`) or last line, counting lines that
+ * wrap: there ↑ / ↓ go to the next cell instead of to another line of the cell.
+ */
+function onEdgeLine(el: HTMLElement, up: boolean): boolean {
+  const offsets = selectionOffsets(el);
+  if (!offsets) return true;
+  const value = (el.textContent ?? '').replace(/\n$/, '');
+  const caret = Math.min(up ? offsets[0] : offsets[1], value.length);
+  if (up ? value.slice(0, caret).includes('\n') : value.slice(caret).includes('\n')) return false;
+  const sel = window.getSelection()!;
+  const range = sel.getRangeAt(0).cloneRange();
+  range.collapse(up);
+  const rect = range.getClientRects()[0];
+  if (!rect) return true;
+  const box = el.getBoundingClientRect();
+  const style = getComputedStyle(el);
+  const line = parseFloat(style.lineHeight) || rect.height;
+  return up
+    ? rect.top - (box.top + parseFloat(style.paddingTop)) < line / 2
+    : box.bottom - parseFloat(style.paddingBottom) - rect.bottom < line / 2;
+}
 
 /** The caret's offset in `el`'s text, or null when text is selected or the caret is elsewhere. */
 function caretOffset(el: HTMLElement): number | null {
@@ -116,6 +187,8 @@ interface CellEdit {
   row: number;
   col: number;
   raw: string;
+  /** The text the cell was given to edit (its `<br>`s as line breaks). */
+  shown: string;
   html: string;
 }
 
@@ -193,8 +266,9 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     if (!block || !pos) return;
     const raw = tableCells(text.slice(block.from, block.to))?.[pos.row]?.[pos.col];
     if (raw === undefined) return;
-    cellEdit.current = { el: cell, from: block.from, to: block.to, ...pos, raw, html: cell.innerHTML };
-    cell.textContent = raw;
+    const shown = cellEditText(raw);
+    cellEdit.current = { el: cell, from: block.from, to: block.to, ...pos, raw, shown, html: cell.innerHTML };
+    cell.textContent = shown;
     cell.classList.add('cell-editing');
     try {
       cell.contentEditable = 'plaintext-only';
@@ -223,7 +297,8 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     // Put the rendered cell back first: an edit that renders the same html would not redraw it.
     c.el.innerHTML = c.html;
     const table = c.el.closest('table');
-    const updated = save ? setTableCell(text.slice(c.from, c.to), c.row, c.col, value) : null;
+    // Unchanged text is not written back (a `<br/>` stays as it was written, P-9).
+    const updated = save && value !== c.shown ? setTableCell(text.slice(c.from, c.to), c.row, c.col, value) : null;
     const changed = updated !== null && updated !== text.slice(c.from, c.to);
     if (next && table) {
       if (changed) pendingCell.current = { from: c.from, ...next };
@@ -250,7 +325,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
       if (MOVE_KEYS.has(e.key)) {
         e.preventDefault();
         e.stopPropagation();
-        const key = new KeyboardEvent('keydown', { key: e.key, shiftKey: e.shiftKey });
+        const key = new KeyboardEvent('keydown', { key: e.key, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey });
         c.el.addEventListener(
           'compositionend',
           () => setTimeout(() => cellEdit.current === c && cellHandlers.current.key(key), 0),
@@ -265,21 +340,39 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
       finishCellEdit(false);
       return;
     }
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.key === 'Enter' && mod) {
+      // Ctrl+Enter: a line break inside the cell, stored as `<br>` (a table row is one line).
+      e.preventDefault();
+      e.stopPropagation();
+      insertCellText(c.el, '\n');
+      return;
+    }
+    if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+      e.preventDefault();
+      e.stopPropagation();
+      boldInCell(c.el);
+      return;
+    }
     if (e.key === 'Tab') {
       const step = e.shiftKey ? -1 : 1;
       const i = c.row * cols + c.col + step;
       if (i >= 0 && i < rows * cols) next = { row: Math.floor(i / cols), col: i % cols };
     } else if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       const up = e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey);
+      if (e.key !== 'Enter') {
+        // ↑ / ↓ move between the cell's own lines first; from its first / last line, to the next cell.
+        if (e.shiftKey || e.altKey || mod || !onEdgeLine(c.el, up)) return;
+      }
       const row = c.row + (up ? -1 : 1);
       if (row >= 0 && row < rows) next = { row, col: c.col };
     } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       // Inside the text the caret moves as usual; from its start / end, to the next cell.
-      if (e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.shiftKey || e.altKey || mod) return;
       const right = e.key === 'ArrowRight';
       const caret = caretOffset(c.el);
-      const length = (c.el.textContent ?? '').length;
-      if (caret === null || caret !== (right ? length : 0)) return;
+      const length = (c.el.textContent ?? '').replace(/\n$/, '').length; // the extra one after a last line break
+      if (caret === null || (right ? caret < length : caret > 0)) return;
       const col = c.col + (right ? 1 : -1);
       if (col < 0 || col >= cols) return;
       next = { row: c.row, col, atStart: right };
@@ -603,7 +696,11 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
         key={`${i}-${block.from}`}
         data-block
         data-table={table ? '' : undefined}
-        title={table ? '셀을 클릭해서 편집 (Tab·Enter·방향키로 셀 이동) · 오른쪽 클릭: 행·열 추가/삭제 · 열 경계를 끌어 너비 조절' : undefined}
+        title={
+          table
+            ? '셀을 클릭해서 편집 (Tab·Enter·방향키로 셀 이동) · 오른쪽 클릭: 행·열 추가/삭제 · 열 경계를 끌어 너비 조절'
+            : undefined
+        }
         data-from={editable ? block.from : undefined}
         data-folded={folded ? hiddenCount : undefined}
         className={`preview-sub${heading ? ' foldable' : ''}`}

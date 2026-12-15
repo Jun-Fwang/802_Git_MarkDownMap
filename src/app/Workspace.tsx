@@ -876,7 +876,7 @@ export function Workspace({
         null,
         {
           label: '탐색기',
-          shortcut: 'Ctrl+B',
+          shortcut: 'Ctrl+E',
           run: () => onExplorerChange(!explorerVisible),
           checked: explorerVisible,
         },
@@ -934,7 +934,7 @@ export function Workspace({
             </div>
           </div>
         )}
-        {/* Hidden, not unmounted: expanded folders survive Ctrl+B. */}
+        {/* Hidden, not unmounted: expanded folders survive Ctrl+E. */}
         <Explorer
           key={rootPath ?? ''}
           hidden={!explorerVisible}

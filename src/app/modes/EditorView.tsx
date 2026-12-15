@@ -1,8 +1,16 @@
 import { useEffect, useImperativeHandle, useRef, type CSSProperties, type Ref } from 'react';
-import { Annotation, EditorState, Transaction, type ChangeSet, type Extension } from '@codemirror/state';
+import {
+  Annotation,
+  EditorSelection,
+  EditorState,
+  Transaction,
+  type ChangeSet,
+  type Extension,
+} from '@codemirror/state';
 import { EditorView as CMView, drawSelection, highlightActiveLine, keymap } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from '@codemirror/commands';
 import type { TextEdit } from '../../core/treeOps/treeOps';
+import { toggleBold } from '../../core/markdown/bold';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data';
@@ -286,6 +294,23 @@ function revealIn(view: CMView, offset: number) {
   view.dispatch({ selection: { anchor: pos }, effects: CMView.scrollIntoView(pos, { y: 'start', yMargin: 24 }) });
 }
 
+/** Ctrl+B: bold on / off for each selection (PRD C-17). */
+function boldCommand(view: CMView): boolean {
+  const { state } = view;
+  const changes = state.changeByRange((range) => {
+    // Only the marks right around the selection matter: look at a few characters, not the whole text.
+    const base = Math.max(0, range.from - 2);
+    const text = state.doc.sliceString(base, Math.min(state.doc.length, range.to + 2));
+    const e = toggleBold(text, range.from - base, range.to - base);
+    return {
+      changes: { from: base + e.from, to: base + e.to, insert: e.insert },
+      range: EditorSelection.range(base + e.selFrom, base + e.selTo),
+    };
+  });
+  view.dispatch(state.update(changes, { scrollIntoView: true, userEvent: 'input' }));
+  return true;
+}
+
 /** Everything both kinds of editor share (look, markdown, search, keys) except the undo history. */
 function sharedExtensions(): Extension[] {
   return [
@@ -295,7 +320,12 @@ function sharedExtensions(): Extension[] {
     markdown({ base: markdownLanguage, codeLanguages: languages }), // includes list continuation on Enter
     syntaxHighlighting(markdownHighlight),
     search({ top: true }),
-    keymap.of([...defaultKeymap, ...searchKeymap, indentWithTab]),
+    keymap.of([
+      { key: 'Mod-b', run: boldCommand, preventDefault: true },
+      ...defaultKeymap,
+      ...searchKeymap,
+      indentWithTab,
+    ]),
     EditorState.phrases.of(KOREAN_PHRASES),
     editorTheme,
   ];

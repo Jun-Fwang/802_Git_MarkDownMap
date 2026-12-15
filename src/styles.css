@@ -1899,8 +1899,9 @@ body.resizing-columns {
 
 .markdown-body td.cell-editing,
 .markdown-body th.cell-editing {
-  /* Same look as when not editing: only the caret shows the cell is being edited. */
-  outline: none;
+  /* Same font and size as when not editing; a blue border marks the cell being edited. */
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
   white-space: pre-wrap;
 }
 

@@ -80,6 +80,52 @@ test("dragging a column's edge sets its width, kept outside the file", async ({ 
   expect(Math.round((await first.boundingBox())!.width)).toBe(Math.round(width));
 });
 
+test('Ctrl+Enter breaks a line in a cell, stored as <br>; ↑/↓ go through its lines first', async ({ page }) => {
+  await openDoc(page);
+  await cell(page, 2, 0).click(); // 배
+  // The cell being edited has a blue border, in the same font as the others.
+  const look = await cell(page, 2, 0).evaluate((el) => {
+    const s = getComputedStyle(el);
+    const other = getComputedStyle(el.parentElement!.previousElementSibling!.firstElementChild!);
+    return { outline: s.outlineStyle, font: s.fontFamily === other.fontFamily && s.fontSize === other.fontSize };
+  });
+  expect(look).toEqual({ outline: 'solid', font: true });
+  await page.keyboard.press('Control+Enter');
+  await page.keyboard.type('둘째');
+  await page.keyboard.press('Control+Enter');
+  await page.keyboard.type('셋째');
+  // ↑ moves inside the cell (still editing it) until its first line, then to the cell above.
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(cell(page, 2, 0)).toHaveClass(/cell-editing/);
+  await page.keyboard.press('ArrowUp');
+  await expect(cell(page, 1, 0)).toHaveClass(/cell-editing/);
+  expect(await sourceText(page)).toBe(
+    '# 표\n\n| 이름 | 값 |\n| --- | ---: |\n| 사과 | **1** |\n| 배<br>둘째<br>셋째 | 2 |\n',
+  );
+  await page.keyboard.press('Escape');
+  await expect(cell(page, 2, 0).locator('br')).toHaveCount(2);
+  // Edited again: the lines come back; ↓ from the first line stays in the cell.
+  await cell(page, 2, 0).click();
+  await expect(cell(page, 2, 0)).toHaveText('배\n둘째\n셋째');
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('ArrowDown');
+  await expect(cell(page, 2, 0)).toHaveClass(/cell-editing/);
+  await page.keyboard.press('Escape');
+});
+
+test('Ctrl+B makes the selected text of a cell bold', async ({ page }) => {
+  await openDoc(page);
+  await cell(page, 2, 0).click(); // 배
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Control+b');
+  await expect(cell(page, 2, 0)).toHaveText('**배**');
+  await page.keyboard.press('Enter');
+  await expect(cell(page, 2, 0).locator('strong')).toHaveText('배');
+  expect(await sourceText(page)).toContain('| **배** | 2 |');
+  await expect(page.locator('.workspace')).not.toHaveClass(/explorer-hidden/);
+});
+
 test('arrow keys and Shift+Enter move between cells', async ({ page }) => {
   await openDoc(page);
   await cell(page, 2, 0).click(); // 배, caret at the end
