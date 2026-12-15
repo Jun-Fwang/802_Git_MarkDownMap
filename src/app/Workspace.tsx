@@ -17,7 +17,7 @@ import type { EditFlushHandle } from './modes/BlockList';
 import { PreviewView } from './modes/PreviewView';
 import { MODES, type Mode } from './modes/modes';
 import type { TextEdit } from '../core/treeOps/treeOps';
-import { confirmDiscard, guardWindowClose, listenFileDrop, setWindowTitle } from './platform';
+import { askUnsaved, guardWindowClose, listenFileDrop, setWindowTitle } from './platform';
 import { checkForUpdate } from './updater';
 
 /**
@@ -247,6 +247,8 @@ export function Workspace({
     (d: Doc) => d.status === 'ok' && (editors.current.get(d.id)?.getText() ?? d.text) !== d.savedText,
     [],
   );
+  /** The latest `saveDoc` (defined below), for the window-close guard registered once. */
+  const saveDocRef = useRef<(d: Doc) => Promise<boolean>>(async () => false);
   /** Ends in-progress preview / mind-map edits on every side. */
   const flushModeEdits = useCallback(() => modeHandles.current.forEach((h) => h.flush()), []);
 
@@ -258,6 +260,10 @@ export function Workspace({
           return docsRef.current.some(hasUnsaved);
         },
         () => docsRef.current.filter(hasUnsaved).map(docName).join("', '"),
+        async () => {
+          for (const d of docsRef.current.filter(hasUnsaved)) if (!(await saveDocRef.current(d))) return false;
+          return true;
+        },
       ),
     [flushModeEdits, hasUnsaved],
   );
@@ -461,7 +467,10 @@ export function Workspace({
     if (pane?.active === docId) modeHandles.current.get(paneId)?.flush();
     const target = docsRef.current.find((d) => d.id === docId);
     const elsewhere = panesRef.current.some((p) => p.id !== paneId && p.tabs.includes(docId));
-    if (target && !elsewhere && hasUnsaved(target) && !(await confirmDiscard(docName(target)))) return;
+    if (target && !elsewhere && hasUnsaved(target)) {
+      const choice = await askUnsaved(docName(target));
+      if (choice === 'cancel' || (choice === 'save' && !(await saveDoc(target)))) return;
+    }
     removeTab(paneId, docId);
     forgetDocIfUnused(docId);
   };
@@ -616,25 +625,38 @@ export function Workspace({
     }
   }, []);
 
+  /**
+   * Saves one document: to its own file, or to a picked path for Save As and untitled
+   * documents. False when the pick was cancelled or the write failed.
+   */
+  const saveDoc = useCallback(
+    async (d: Doc, pickPath = !d.path) => {
+      if (d.status !== 'ok') return false;
+      const text = editors.current.get(d.id)?.getText() ?? d.text;
+      if (!pickPath && d.path) return text === d.savedText || writeTo(d.id, d.path, text);
+      let target = await fileSystem.pickSavePath(docName(d), d.path ? parentDir(d.path) : rootPath);
+      if (!target) return false;
+      if (!/\.(md|markdown)$/i.test(target)) target += '.md';
+      const ok = await writeTo(d.id, target, text);
+      if (ok) setExplorerVersion((v) => v + 1);
+      return ok;
+    },
+    [rootPath, writeTo],
+  );
+  useEffect(() => {
+    saveDocRef.current = saveDoc;
+  }, [saveDoc]);
+
   /** Ctrl+Shift+S (and Ctrl+S on an untitled document). */
   const saveAs = useCallback(async () => {
     flushModeEdits();
-    if (doc?.status !== 'ok') return;
-    const text = editors.current.get(doc.id)?.getText() ?? doc.text;
-    let target = await fileSystem.pickSavePath(docName(doc), doc.path ? parentDir(doc.path) : rootPath);
-    if (!target) return;
-    if (!/\.(md|markdown)$/i.test(target)) target += '.md';
-    if (await writeTo(doc.id, target, text)) setExplorerVersion((v) => v + 1);
-  }, [doc, rootPath, writeTo, flushModeEdits]);
+    if (doc?.status === 'ok') await saveDoc(doc, true);
+  }, [doc, saveDoc, flushModeEdits]);
 
   const save = useCallback(async () => {
     flushModeEdits();
-    if (doc?.status !== 'ok') return;
-    if (!doc.path) return saveAs();
-    const text = editors.current.get(doc.id)?.getText() ?? doc.text;
-    if (text === doc.savedText) return;
-    await writeTo(doc.id, doc.path, text);
-  }, [doc, saveAs, writeTo, flushModeEdits]);
+    if (doc?.status === 'ok') await saveDoc(doc);
+  }, [doc, saveDoc, flushModeEdits]);
 
   // ----- reopen the last folder and the open tabs on start (PRD C-7, C-11, C-12) -----
   useEffect(() => {

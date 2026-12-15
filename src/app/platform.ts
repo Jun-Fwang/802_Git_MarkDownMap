@@ -1,4 +1,4 @@
-import { ask } from '@tauri-apps/plugin-dialog';
+import { message } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
@@ -27,11 +27,22 @@ export async function openExternal(url: string) {
   else window.open(url, '_blank', 'noopener,noreferrer');
 }
 
-/** Asks whether unsaved changes may be thrown away. */
-export async function confirmDiscard(fileName: string): Promise<boolean> {
-  const message = `'${fileName}'의 변경 내용을 저장하지 않았습니다.\n저장하지 않고 계속할까요?`;
-  if (!isDesktop) return window.confirm(message);
-  return ask(message, { title: 'MarkDownMap', kind: 'warning', okLabel: '저장하지 않음', cancelLabel: '취소' });
+export type UnsavedChoice = 'save' | 'discard' | 'cancel';
+
+/**
+ * Asks what to do with unsaved changes: save, throw away, or stay.
+ * The browser demo only has a two-button confirm, so it offers discard / cancel.
+ */
+export async function askUnsaved(fileName: string): Promise<UnsavedChoice> {
+  const unsaved = `'${fileName}'의 변경 내용을 저장하지 않았습니다.`;
+  if (!isDesktop) return window.confirm(`${unsaved}\n저장하지 않고 계속할까요?`) ? 'discard' : 'cancel';
+  const text = `${unsaved}\n저장할까요?`;
+  const labels = { yes: '저장', no: '저장하지 않음', cancel: '취소' };
+  const result = await message(text, { title: 'MarkDownMap', kind: 'warning', buttons: labels });
+  // Custom buttons report their label; some platforms report the default key instead.
+  if (result === labels.yes || result === 'Yes') return 'save';
+  if (result === labels.no || result === 'No') return 'discard';
+  return 'cancel';
 }
 
 export function setWindowTitle(title: string) {
@@ -40,10 +51,15 @@ export function setWindowTitle(title: string) {
 }
 
 /**
- * Asks before the window closes while `isDirty()` is true.
+ * Asks before the window closes while `isDirty()` is true; "save" runs `saveAll`
+ * and keeps the window open if that does not finish (a Save As was cancelled, a write failed).
  * Returns a cleanup function.
  */
-export function guardWindowClose(isDirty: () => boolean, fileName: () => string): () => void {
+export function guardWindowClose(
+  isDirty: () => boolean,
+  fileName: () => string,
+  saveAll: () => Promise<boolean>,
+): () => void {
   if (!isDesktop) {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (isDirty()) e.preventDefault();
@@ -52,7 +68,9 @@ export function guardWindowClose(isDirty: () => boolean, fileName: () => string)
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }
   const unlisten = getCurrentWindow().onCloseRequested(async (event) => {
-    if (isDirty() && !(await confirmDiscard(fileName()))) event.preventDefault();
+    if (!isDirty()) return;
+    const choice = await askUnsaved(fileName());
+    if (choice === 'cancel' || (choice === 'save' && !(await saveAll()))) event.preventDefault();
   });
   return () => void unlisten.then((fn) => fn());
 }
