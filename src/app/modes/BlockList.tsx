@@ -29,7 +29,8 @@ import {
 import { applyBold, toggleBold } from '../../core/markdown/bold';
 import { renderMarkdown } from '../../core/markdown/render';
 import { cellRect, toHtmlTable, toTsv, type CellPos } from '../../core/markdown/tableClipboard';
-import { applyTextColor, TEXT_COLORS, type TextColor } from '../../core/markdown/textColor';
+import { richCellRuns, runsToMarkdown, type Run } from '../../core/markdown/richCell';
+import { applyTextColor, COLOR_VALUES, colorFromCss, TEXT_COLORS, type TextColor } from '../../core/markdown/textColor';
 import type { FoldState } from '../../core/outline/fold';
 import type { Range } from '../../core/outline/outline';
 import type { TextEdit } from '../../core/treeOps/treeOps';
@@ -73,6 +74,23 @@ type NextCell = { row: number; col: number; atStart?: boolean };
 /** Keys that move to another cell (some only from the start / end of the text). */
 const MOVE_KEYS = new Set(['Enter', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
+/** The length of a range's text, a `<br>` counting as one line break. */
+function textLength(range: globalThis.Range): number {
+  const part = range.cloneContents();
+  return (part.textContent ?? '').length + part.querySelectorAll('br').length;
+}
+
+/** A cell's text, its `<br>`s as line breaks. */
+function cellText(el: HTMLElement): string {
+  let text = '';
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.nodeType === Node.TEXT_NODE) text += n.nodeValue ?? '';
+    else if (n.nodeName === 'BR') text += '\n';
+  }
+  return text;
+}
+
 /** Selection start / end as offsets in `el`'s text (null: the selection is elsewhere). */
 function selectionOffsets(el: HTMLElement): [number, number] | null {
   const sel = window.getSelection();
@@ -82,8 +100,48 @@ function selectionOffsets(el: HTMLElement): [number, number] | null {
   const before = document.createRange();
   before.selectNodeContents(el);
   before.setEnd(range.startContainer, range.startOffset);
-  const start = before.toString().length;
-  return [start, start + range.toString().length];
+  const start = textLength(before);
+  return [start, start + textLength(range)];
+}
+
+/**
+ * A formatted cell's content as runs of text (PRD P-21). Bold comes from `<b>`/`<strong>`
+ * (what Ctrl+B adds) and colour from the colour spans and `<font>` (what Ctrl+K adds);
+ * any other colour is no colour.
+ */
+function domRuns(el: HTMLElement): Run[] {
+  const runs: Run[] = [];
+  const walk = (node: Node, bold: boolean, color: TextColor | null) => {
+    for (const n of node.childNodes) {
+      if (n.nodeType === Node.TEXT_NODE) {
+        runs.push({ text: (n.nodeValue ?? '').replace(/\u00a0/g, ' '), bold, color });
+        continue;
+      }
+      if (!(n instanceof HTMLElement)) continue;
+      if (n.tagName === 'BR') {
+        runs.push({ text: '\n', bold, color });
+        continue;
+      }
+      let b = bold;
+      if (n.tagName === 'B' || n.tagName === 'STRONG') b = true;
+      const weight = n.style.fontWeight;
+      if (weight) b = weight === 'bold' || Number(weight) >= 600;
+      const css = n.tagName === 'FONT' ? n.getAttribute('color') : n.style.color;
+      const c = css ? colorFromCss(css) : color;
+      // A line the browser wrapped in its own block.
+      if ((n.tagName === 'DIV' || n.tagName === 'P') && runs.length)
+        runs.push({ text: '\n', bold: false, color: null });
+      walk(n, b, c);
+    }
+  };
+  walk(el, false, null);
+  return runs;
+}
+
+/** A plain-text paste into a formatted cell (no foreign formatting comes in with it). */
+function pastePlain(e: ClipboardEvent) {
+  e.preventDefault();
+  document.execCommand('insertText', false, e.clipboardData?.getData('text/plain') ?? '');
 }
 
 /** Sets `el`'s text and selects `[from, to)` in it. */
@@ -110,8 +168,13 @@ function insertCellText(el: HTMLElement, insert: string) {
   setCellText(el, text, caret, caret);
 }
 
-/** Ctrl+B in a cell: `**` around the selection, or taken away (PRD C-17). */
-function boldInCell(el: HTMLElement) {
+/** Ctrl+B in a cell: `**` around the selection, or taken away (PRD C-17); bold shown in a formatted cell. */
+function boldInCell(el: HTMLElement, rich: boolean) {
+  if (rich) {
+    document.execCommand('styleWithCSS', false, 'false');
+    document.execCommand('bold');
+    return;
+  }
   const offsets = selectionOffsets(el);
   if (!offsets) return;
   const value = el.textContent ?? '';
@@ -120,7 +183,13 @@ function boldInCell(el: HTMLElement) {
 }
 
 /** Ctrl+K → R / G / B in a cell: the selected text coloured, or its colour taken away (PRD P-19). */
-function colorInCell(el: HTMLElement, color: TextColor | null) {
+function colorInCell(el: HTMLElement, rich: boolean, color: TextColor | null) {
+  if (rich) {
+    // No colour: the cell's own text colour, which domRuns reads as none.
+    document.execCommand('styleWithCSS', false, 'false');
+    document.execCommand('foreColor', false, color ? COLOR_VALUES[color] : getComputedStyle(el).color);
+    return;
+  }
   const offsets = selectionOffsets(el);
   if (!offsets) return;
   const value = el.textContent ?? '';
@@ -145,7 +214,7 @@ const COLOR_LABELS: Record<TextColor, string> = { red: '빨강', green: '초록'
 function onEdgeLine(el: HTMLElement, up: boolean): boolean {
   const offsets = selectionOffsets(el);
   if (!offsets) return true;
-  const value = (el.textContent ?? '').replace(/\n$/, '');
+  const value = cellText(el).replace(/\n$/, '');
   const caret = Math.min(up ? offsets[0] : offsets[1], value.length);
   if (up ? value.slice(0, caret).includes('\n') : value.slice(caret).includes('\n')) return false;
   const rect = caretRect(el, up ? offsets[0] : offsets[1]);
@@ -163,13 +232,22 @@ function onEdgeLine(el: HTMLElement, up: boolean): boolean {
  * caret placed on the cell element (as on entering a cell) has no box of its own.
  */
 function caretRect(el: HTMLElement, offset: number): DOMRect | null {
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   let node: Text | null = null;
   let local = offset;
-  for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
-    node = n;
-    if (local <= n.length) break;
-    local -= n.length;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.nodeType === Node.TEXT_NODE) {
+      const t = n as Text;
+      if (local <= t.length) {
+        node = t;
+        break;
+      }
+      local -= t.length;
+    } else if (n.nodeName === 'BR') {
+      // At the start of an empty line: the line break's own box.
+      if (local === 0) return (n as Element).getClientRects()[0] ?? null;
+      local -= 1;
+    }
   }
   if (!node) return null;
   local = Math.min(local, node.length);
@@ -200,7 +278,7 @@ function caretOffset(el: HTMLElement): number | null {
   const range = document.createRange();
   range.selectNodeContents(el);
   range.setEnd(sel.anchorNode!, sel.anchorOffset);
-  return range.toString().length;
+  return textLength(range);
 }
 
 /** What is being edited: a heading section (P-15), or the content of one callout (P-14). */
@@ -330,7 +408,13 @@ interface CellEdit {
   /** The text the cell was given to edit (its `<br>`s as line breaks). */
   shown: string;
   html: string;
+  /** Edited as it looks (bold, colours, line breaks; P-21), not as its markdown. */
+  rich: boolean;
 }
+
+/** What the cell being edited holds now, as markdown (before escapeCell). */
+const cellValue = (c: CellEdit) =>
+  c.rich ? runsToMarkdown(domRuns(c.el)) : (c.el.textContent ?? '').replace(/\u00a0/g, ' ');
 
 const escapeAttr = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -414,19 +498,27 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     if (!block || !pos) return;
     const raw = tableCells(text.slice(block.from, block.to))?.[pos.row]?.[pos.col];
     if (raw === undefined) return;
-    const shown = cellEditText(raw);
-    cellEdit.current = { el: cell, from: block.from, to: block.to, ...pos, raw, shown, html: cell.innerHTML };
-    cell.textContent = shown;
+    // Plain text, bold, colours and line breaks only: edited as it looks (P-21); else as markdown.
+    const runs = richCellRuns(raw);
+    const rich = runs !== null;
+    const shown = rich ? runsToMarkdown(runs) : cellEditText(raw);
+    cellEdit.current = { el: cell, from: block.from, to: block.to, ...pos, raw, shown, html: cell.innerHTML, rich };
+    if (!rich) cell.textContent = shown;
     cell.classList.add('cell-editing');
     blockEl.classList.add('table-editing');
     // "표 복사" goes right of the table, or above its corner when the page has no room there.
     const page = blockEl.closest('.preview-scroll') ?? document.documentElement;
     const room = page.getBoundingClientRect().right - blockEl.getBoundingClientRect().right;
     blockEl.classList.toggle('copy-above', room < 90);
-    try {
-      cell.contentEditable = 'plaintext-only';
-    } catch {
+    if (rich) {
       cell.contentEditable = 'true';
+      cell.addEventListener('paste', pastePlain);
+    } else {
+      try {
+        cell.contentEditable = 'plaintext-only';
+      } catch {
+        cell.contentEditable = 'true';
+      }
     }
     cell.addEventListener('keydown', cellListeners.current.key);
     cell.addEventListener('blur', cellListeners.current.blur);
@@ -443,8 +535,9 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     if (!c) return;
     cellEdit.current = null;
     closeColorPick();
-    const value = (c.el.textContent ?? '').replace(/\u00a0/g, ' ');
+    const value = cellValue(c);
     c.el.removeEventListener('keydown', cellListeners.current.key);
+    c.el.removeEventListener('paste', pastePlain);
     c.el.removeEventListener('blur', cellListeners.current.blur);
     c.el.removeAttribute('contenteditable');
     c.el.classList.remove('cell-editing');
@@ -479,7 +572,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
       if (e.code in COLOR_KEYS || e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        if (e.code in COLOR_KEYS) colorInCell(c.el, COLOR_KEYS[e.code]);
+        if (e.code in COLOR_KEYS) colorInCell(c.el, c.rich, COLOR_KEYS[e.code]);
         return;
       }
     }
@@ -510,7 +603,8 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
       // Ctrl+Enter: a line break inside the cell, stored as `<br>` (a table row is one line).
       e.preventDefault();
       e.stopPropagation();
-      insertCellText(c.el, '\n');
+      if (c.rich) document.execCommand('insertLineBreak');
+      else insertCellText(c.el, '\n');
       return;
     }
     if (mod && !e.shiftKey && !e.altKey && (e.code === 'KeyK' || e.key.toLowerCase() === 'k')) {
@@ -522,7 +616,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
       e.preventDefault();
       e.stopPropagation();
-      boldInCell(c.el);
+      boldInCell(c.el, c.rich);
       return;
     }
     if (e.key === 'Tab') {
@@ -542,7 +636,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
       if (e.shiftKey || e.altKey || mod) return;
       const right = e.key === 'ArrowRight';
       const caret = caretOffset(c.el);
-      const length = (c.el.textContent ?? '').replace(/\n$/, '').length; // the extra one after a last line break
+      const length = cellText(c.el).replace(/\n$/, '').length; // the extra one after a last line break
       if (caret === null || (right ? caret < length : caret > 0)) return;
       const col = c.col + (right ? 1 : -1);
       if (col < 0 || col >= cols) return;
@@ -572,7 +666,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
   const pickColor = (color: TextColor | null) => {
     const c = cellEdit.current;
     closeColorPick();
-    if (c) colorInCell(c.el, color);
+    if (c) colorInCell(c.el, c.rich, color);
   };
   useEffect(() => {
     cellHandlers.current = { key: onCellKey, blur: onCellBlur };
@@ -761,7 +855,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     let source = text.slice(block.from, block.to);
     const c = cellEdit.current;
     if (c && c.from === block.from) {
-      const value = (c.el.textContent ?? '').replace(/\u00a0/g, ' ');
+      const value = cellValue(c);
       if (value !== c.shown) source = setTableCell(source, c.row, c.col, value) ?? source;
     }
     const ok = await copyTable(source.replace(/\s+$/, ''));

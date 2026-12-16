@@ -21,6 +21,21 @@ const CLOSE = /^<\/span\s*>$/i;
 const openTag = (color: TextColor) => `<span style="color:${color}">`;
 const CLOSE_TAG = '</span>';
 
+/** Which of the colours a CSS colour (`#e03131`, `rgb(224, 49, 49)`, `red`) is shown as, or null. */
+export function colorFromCss(value: string): TextColor | null {
+  const v = value.trim().toLowerCase().replace(/;$/, '');
+  if ((TEXT_COLORS as string[]).includes(v)) return v as TextColor;
+  const rgb = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(v);
+  const hex = rgb
+    ? '#' +
+      rgb
+        .slice(1, 4)
+        .map((n) => Number(n).toString(16).padStart(2, '0'))
+        .join('')
+    : v;
+  return TEXT_COLORS.find((c) => COLOR_VALUES[c] === hex) ?? null;
+}
+
 /** The colour of an opening tag (`<span style="color:red">`), or null. */
 export function colorOfTag(tag: string): TextColor | null {
   const m = OPEN.exec(tag.trim());

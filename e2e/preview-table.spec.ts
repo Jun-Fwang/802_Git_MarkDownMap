@@ -21,20 +21,33 @@ async function openDoc(page: Page) {
 const cell = (page: Page, row: number, col: number) =>
   page.locator('[data-table] table tr').nth(row).locator('th, td').nth(col);
 
-test('a table cell is edited in place, showing its markdown', async ({ page }) => {
+test('a table cell is edited in place, bold shown as bold (not as its marks)', async ({ page }) => {
   await openDoc(page);
   await cell(page, 1, 1).click();
   // No section editor: the cell itself takes the text.
   await expect(page.locator('.editing')).toHaveCount(0);
-  await expect(cell(page, 1, 1)).toHaveText('**1**');
+  await expect(cell(page, 1, 1)).toHaveText('1');
+  await expect(cell(page, 1, 1).locator('strong')).toHaveText('1');
   await page.keyboard.type('0');
   await page.keyboard.press('Tab');
   // Tab saved it and moved to the next row's first cell.
   await expect(cell(page, 2, 0)).toHaveClass(/cell-editing/);
   await page.keyboard.type('나무');
   await page.keyboard.press('Escape');
-  expect(await sourceText(page)).toBe('# 표\n\n| 이름 | 값 |\n| --- | ---: |\n| 사과 | **1**0 |\n| 배 | 2 |\n');
+  expect(await sourceText(page)).toBe('# 표\n\n| 이름 | 값 |\n| --- | ---: |\n| 사과 | **10** |\n| 배 | 2 |\n');
   await expect(cell(page, 2, 0)).toHaveText('배');
+});
+
+test('a cell with other markdown (a link, code) is edited as its markdown', async ({ page }) => {
+  await openDoc(page);
+  await cell(page, 2, 0).click(); // 배
+  await page.keyboard.press('End');
+  await page.keyboard.type(' [링크](https://a.b)');
+  await page.keyboard.press('Enter');
+  await expect(cell(page, 2, 0).locator('a')).toHaveText('링크');
+  await cell(page, 2, 0).click({ position: { x: 4, y: 4 } });
+  await expect(cell(page, 2, 0)).toHaveText('배 [링크](https://a.b)');
+  await page.keyboard.press('Escape');
 });
 
 test('rows and columns from the right-click menu', async ({ page }) => {
@@ -107,7 +120,8 @@ test('Ctrl+Enter breaks a line in a cell, stored as <br>; ↑/↓ go through its
   await expect(cell(page, 2, 0).locator('br')).toHaveCount(2);
   // Edited again: the lines come back; ↓ from the first line stays in the cell.
   await cell(page, 2, 0).click();
-  await expect(cell(page, 2, 0)).toHaveText('배\n둘째\n셋째');
+  await expect(cell(page, 2, 0).locator('br')).toHaveCount(2);
+  await expect(cell(page, 2, 0)).toHaveText('배둘째셋째');
   await page.keyboard.press('Control+Home');
   await page.keyboard.press('ArrowDown');
   await expect(cell(page, 2, 0)).toHaveClass(/cell-editing/);
@@ -187,11 +201,12 @@ test('Ctrl+K then R / G / B colours the selected text of a cell, with mini butto
   await expect(pick).toBeVisible();
   await page.keyboard.press('r');
   await expect(pick).toBeHidden();
-  await expect(cell(page, 2, 0)).toHaveText('<span style="color:red">배</span>');
+  // Shown in colour while editing, no marks.
+  await expect(cell(page, 2, 0)).toHaveText('배');
+  await expect(cell(page, 2, 0).locator('font, span').first()).toHaveCSS('color', 'rgb(224, 49, 49)');
   // The mini buttons work too: the same text, now blue.
   await page.keyboard.press('Control+k');
   await pick.getByRole('button', { name: 'B' }).click();
-  await expect(cell(page, 2, 0)).toHaveText('<span style="color:blue">배</span>');
   await page.keyboard.press('Enter');
   expect(await sourceText(page)).toContain('| <span style="color:blue">배</span> | 2 |');
   await expect(cell(page, 2, 0).locator('span')).toHaveCSS('color', 'rgb(28, 126, 214)');
@@ -204,8 +219,25 @@ test('Ctrl+K then R / G / B colours the selected text of a cell, with mini butto
   await expect(cell(page, 2, 0)).toHaveClass(/cell-editing/);
   await page.keyboard.press('Control+k');
   await page.keyboard.press('x');
-  await expect(cell(page, 2, 0)).toHaveText('배');
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  expect(await sourceText(page)).toContain('| 배 | 2 |');
+});
+
+test('a cell edited as it looks writes back bold, colour and lines as markdown', async ({ page }) => {
+  await openDoc(page);
+  await cell(page, 2, 0).click(); // 배
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Control+b');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Control+b');
+  await page.keyboard.type(' 즙');
+  await page.keyboard.press('Control+Enter');
+  await page.keyboard.type('둘째');
+  await page.keyboard.press('Shift+Home');
+  await page.keyboard.press('Control+k');
+  await page.keyboard.press('g');
+  await page.keyboard.press('Enter');
+  expect(await sourceText(page)).toContain('| **배** 즙<br><span style="color:green">둘째</span> | 2 |');
 });
 
 test('spaces typed in a cell are kept and shown: at its edges as &nbsp;', async ({ page }) => {
@@ -259,7 +291,7 @@ test('Ctrl+B makes the selected text of a cell bold', async ({ page }) => {
   await cell(page, 2, 0).click(); // 배
   await page.keyboard.press('Shift+ArrowLeft');
   await page.keyboard.press('Control+b');
-  await expect(cell(page, 2, 0)).toHaveText('**배**');
+  await expect(cell(page, 2, 0).locator('b, strong')).toHaveText('배');
   await page.keyboard.press('Enter');
   await expect(cell(page, 2, 0).locator('strong')).toHaveText('배');
   expect(await sourceText(page)).toContain('| **배** | 2 |');

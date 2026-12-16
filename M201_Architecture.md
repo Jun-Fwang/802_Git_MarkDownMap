@@ -41,7 +41,7 @@
     ├── core/                    # UI 없는 순수 로직 (단위 테스트 집중)
     │   ├── fs/                  # FileSystem 추상화: tauriFs(실제) / memoryFs(브라우저 데모), 드롭 처리
     │   ├── explorer/            # 항목 정렬·필터
-    │   ├── markdown/            # 파싱, 렌더링, 블록 분할, 콜아웃, 표 셀·행·열 편집, 굵게 토글(bold), `<br>` 줄바꿈(lineBreak), 글자 색 span(textColor), 셀 범위 복사 TSV·HTML(tableClipboard), 사진 경로, HTML → 마크다운
+    │   ├── markdown/            # 파싱, 렌더링, 블록 분할, 콜아웃, 표 셀·행·열 편집, 굵게 토글(bold), `<br>` 줄바꿈(lineBreak), 글자 색 span(textColor), 셀 서식 그대로 편집(richCell), 셀 범위 복사 TSV·HTML(tableClipboard), 사진 경로, HTML → 마크다운
     │   ├── outline/             # 마크다운 → OutlineTree, 접기, 탐색, 노드 스타일 주석
     │   ├── treeOps/             # 트리 조작 → 원문 텍스트 변경
     │   └── zoom.ts              # 화면 확대·축소 단계, 키 판별 (PRD C-18)
