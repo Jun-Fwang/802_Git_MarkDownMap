@@ -16,6 +16,15 @@ describe('richCellRuns: cells edited as they look', () => {
     '&nbsp;&nbsp;앞 공백',
     '',
     '2*3',
+    '2026. 12. 16',
+    '1. 사과',
+    '- 항목',
+    '# 제목',
+    '> 인용',
+    '1)',
+    '---',
+    'https://a.com 참고',
+    'a@b.com',
   ])('%j comes back unchanged', (raw) => {
     const runs = richCellRuns(raw);
     expect(runs).not.toBeNull();
@@ -24,6 +33,7 @@ describe('richCellRuns: cells edited as they look', () => {
 
   it.each([
     '[링크](https://a.b)',
+    '[https://a.com](https://a.com)',
     '`코드`',
     '*기울임*',
     '~~취소~~',

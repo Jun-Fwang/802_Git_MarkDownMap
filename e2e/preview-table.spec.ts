@@ -240,6 +240,54 @@ test('a cell edited as it looks writes back bold, colour and lines as markdown',
   expect(await sourceText(page)).toContain('| **배** 즙<br><span style="color:green">둘째</span> | 2 |');
 });
 
+test('a cell that would be a list or heading on its own line is edited as it looks', async ({ page }) => {
+  await openDoc(page);
+  await cell(page, 2, 0).click(); // 배
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('2026. 12. 16 https://a.com');
+  await page.keyboard.press('Enter');
+  await cell(page, 2, 0).click({ position: { x: 4, y: 4 } });
+  await expect(cell(page, 2, 0)).toHaveAttribute('contenteditable', 'true');
+  await expect(cell(page, 2, 0).locator('a')).toHaveCount(0); // the address is edited as text
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Control+b');
+  await expect(cell(page, 2, 0).locator('b, strong')).toHaveText('2026. 12. 16 https://a.com');
+  await page.keyboard.press('Enter');
+  expect(await sourceText(page)).toContain('| **2026. 12. 16 https://a.com** | 2 |');
+});
+
+test('Ctrl+Z: in a cell edited as markdown too, and an earlier cell from an unchanged one', async ({ page }) => {
+  await openDoc(page);
+  await cell(page, 2, 0).click(); // 배
+  await page.keyboard.press('End');
+  await page.keyboard.type(' [l](x)');
+  await page.keyboard.press('Enter');
+  // A link: edited as markdown. Ctrl+B there is taken back by Ctrl+Z, then the typing.
+  await cell(page, 2, 0).click();
+  await expect(cell(page, 2, 0)).toHaveText('배 [l](x)');
+  await page.keyboard.press('End');
+  await page.keyboard.type('즙');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Control+b');
+  await expect(cell(page, 2, 0)).toHaveText('배 [l](x)**즙**');
+  await page.keyboard.press('Control+z');
+  await expect(cell(page, 2, 0)).toHaveText('배 [l](x)즙');
+  await page.keyboard.press('Control+z');
+  await expect(cell(page, 2, 0)).toHaveText('배 [l](x)');
+  await page.keyboard.press('Escape');
+  // Tab saved the cell and moved on; Ctrl+Z in the next, unchanged cell takes back that save.
+  await cell(page, 1, 0).click(); // 사과
+  await page.keyboard.type('나무');
+  await page.keyboard.press('Tab');
+  await expect(cell(page, 1, 1)).toHaveClass(/cell-editing/);
+  expect(await sourceText(page)).toContain('| 사과나무 | **1** |');
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.cell-editing')).toHaveCount(0);
+  expect(await sourceText(page)).toContain('| 사과 | **1** |');
+  await page.keyboard.press('Control+y');
+  expect(await sourceText(page)).toContain('| 사과나무 | **1** |');
+});
+
 test('spaces typed in a cell are kept and shown: at its edges as &nbsp;', async ({ page }) => {
   await openDoc(page);
   await cell(page, 2, 0).click(); // 배

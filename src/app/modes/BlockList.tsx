@@ -146,11 +146,36 @@ function pastePlain(e: ClipboardEvent) {
 
 /** Sets `el`'s text and selects `[from, to)` in it. */
 function setCellText(el: HTMLElement, value: string, from: number, to: number) {
-  el.textContent = value;
-  const node = el.firstChild ?? el;
+  // Through the editing commands, so that Ctrl+Z takes it back: setting the text itself
+  // would also clear the cell's undo history.
+  window.getSelection()?.selectAllChildren(el);
+  const done = document.execCommand(value ? 'insertText' : 'delete', false, value);
+  if (!done || cellText(el) !== value) el.textContent = value;
+  selectTextRange(el, from, to);
+}
+
+/** Where offset `offset` of `el`'s text is in the DOM (a `<br>` counting as one). */
+function domPoint(el: HTMLElement, offset: number): [Node, number] {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  let local = offset;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.nodeType === Node.TEXT_NODE) {
+      const length = (n as Text).length;
+      if (local <= length) return [n, local];
+      local -= length;
+    } else if (n.nodeName === 'BR') {
+      if (local === 0) return [n.parentNode!, Array.prototype.indexOf.call(n.parentNode!.childNodes, n) as number];
+      local -= 1;
+    }
+  }
+  return [el, el.childNodes.length];
+}
+
+/** Selects `[from, to)` of `el`'s text. */
+function selectTextRange(el: HTMLElement, from: number, to: number) {
   const range = document.createRange();
-  range.setStart(node, node === el ? 0 : from);
-  range.setEnd(node, node === el ? 0 : to);
+  range.setStart(...domPoint(el, from));
+  range.setEnd(...domPoint(el, to));
   const sel = window.getSelection();
   sel?.removeAllRanges();
   sel?.addRange(range);
@@ -160,7 +185,7 @@ function setCellText(el: HTMLElement, value: string, from: number, to: number) {
 function insertCellText(el: HTMLElement, insert: string) {
   const offsets = selectionOffsets(el);
   if (!offsets) return;
-  const value = el.textContent ?? '';
+  const value = cellText(el);
   let text = value.slice(0, offsets[0]) + insert + value.slice(offsets[1]);
   const caret = offsets[0] + insert.length;
   // A line break at the very end shows no new line unless something follows it.
@@ -177,7 +202,7 @@ function boldInCell(el: HTMLElement, rich: boolean) {
   }
   const offsets = selectionOffsets(el);
   if (!offsets) return;
-  const value = el.textContent ?? '';
+  const value = cellText(el);
   const edit = toggleBold(value, offsets[0], offsets[1]);
   setCellText(el, applyBold(value, edit), edit.selFrom, edit.selTo);
 }
@@ -192,7 +217,7 @@ function colorInCell(el: HTMLElement, rich: boolean, color: TextColor | null) {
   }
   const offsets = selectionOffsets(el);
   if (!offsets) return;
-  const value = el.textContent ?? '';
+  const value = cellText(el);
   const edit = applyTextColor(value, offsets[0], offsets[1], color);
   setCellText(el, applyBold(value, edit), edit.selFrom, edit.selTo);
 }
@@ -413,8 +438,7 @@ interface CellEdit {
 }
 
 /** What the cell being edited holds now, as markdown (before escapeCell). */
-const cellValue = (c: CellEdit) =>
-  c.rich ? runsToMarkdown(domRuns(c.el)) : (c.el.textContent ?? '').replace(/\u00a0/g, ' ');
+const cellValue = (c: CellEdit) => (c.rich ? runsToMarkdown(domRuns(c.el)) : cellText(c.el).replace(/\u00a0/g, ' '));
 
 const escapeAttr = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -511,6 +535,8 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     const room = page.getBoundingClientRect().right - blockEl.getBoundingClientRect().right;
     blockEl.classList.toggle('copy-above', room < 90);
     if (rich) {
+      // An address shown as a link is edited as its text (a click in it would open it).
+      for (const a of cell.querySelectorAll('a')) a.replaceWith(...a.childNodes);
       cell.contentEditable = 'true';
       cell.addEventListener('paste', pastePlain);
     } else {
@@ -599,6 +625,13 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
       return;
     }
     const mod = e.ctrlKey || e.metaKey;
+    if (mod && !e.altKey && (e.code === 'KeyZ' || e.code === 'KeyY')) {
+      // Nothing changed in this cell (yet, or any more): the cell is closed and the key goes
+      // on to the document's undo / redo, which takes back an earlier cell's edit. Otherwise
+      // the cell's own undo.
+      if (cellValue(c) === c.shown) finishCellEdit(false);
+      return;
+    }
     if (e.key === 'Enter' && mod) {
       // Ctrl+Enter: a line break inside the cell, stored as `<br>` (a table row is one line).
       e.preventDefault();

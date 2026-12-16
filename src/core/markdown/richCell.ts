@@ -23,13 +23,26 @@ const toHast = unified()
   .use(rehypeTextColor);
 const parser = unified().use(remarkParse).use(remarkGfm);
 
-/** A cell's content as runs, or null when it has anything else (links, code, italics…). */
+/** The first element named `tag` in a tree, depth first. */
+function find(node: HastRoot | Element, tag: string): Element | null {
+  for (const child of node.children) {
+    if (child.type !== 'element') continue;
+    if (child.tagName === tag) return child;
+    const inner = find(child, tag);
+    if (inner) return inner;
+  }
+  return null;
+}
+
+/**
+ * A cell's content as runs, or null when it has anything else (links, code, italics…).
+ * Read as the cell of a table, as it is shown: on its own, `1. 사과` or `2026. 12. 16`
+ * would be a list and `# 제목` a heading.
+ */
 export function cellRuns(raw: string): Run[] | null {
-  const hast = toHast.runSync(parser.parse(raw)) as HastRoot;
-  const blocks = hast.children.filter((n) => !(n.type === 'text' && !n.value.trim()));
-  if (blocks.length === 0) return [];
-  const p = blocks[0];
-  if (blocks.length > 1 || p.type !== 'element' || p.tagName !== 'p') return null;
+  const hast = toHast.runSync(parser.parse(`| ${raw} |\n| --- |\n`)) as HastRoot;
+  const th = find(hast, 'th');
+  if (!th) return null;
   const runs: Run[] = [];
   const walk = (nodes: ElementContent[], bold: boolean, color: TextColor | null): boolean =>
     nodes.every((n) => {
@@ -44,13 +57,17 @@ export function cellRuns(raw: string): Run[] | null {
         return true;
       }
       if (el.tagName === 'strong') return walk(el.children, true, color);
+      // A web or mail address made a link as it is typed: edited as its text.
+      if (el.tagName === 'a' && el.children.length === 1 && el.children[0].type === 'text') {
+        return walk(el.children, bold, color);
+      }
       if (el.tagName === 'span') {
         const c = colorFromCss(String(el.properties?.style ?? '').replace(/^color:\s*/, ''));
         return c !== null && walk(el.children, bold, c);
       }
       return false;
     });
-  return walk(p.children, false, null) ? runs : null;
+  return walk(th.children, false, null) ? runs : null;
 }
 
 /**
