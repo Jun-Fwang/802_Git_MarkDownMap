@@ -28,6 +28,8 @@ import {
 } from '../../core/markdown/table';
 import { applyBold, toggleBold } from '../../core/markdown/bold';
 import { renderMarkdown } from '../../core/markdown/render';
+import { cellRect, toHtmlTable, toTsv, type CellPos } from '../../core/markdown/tableClipboard';
+import { applyTextColor, TEXT_COLORS, type TextColor } from '../../core/markdown/textColor';
 import type { FoldState } from '../../core/outline/fold';
 import type { Range } from '../../core/outline/outline';
 import type { TextEdit } from '../../core/treeOps/treeOps';
@@ -117,6 +119,25 @@ function boldInCell(el: HTMLElement) {
   setCellText(el, applyBold(value, edit), edit.selFrom, edit.selTo);
 }
 
+/** Ctrl+K → R / G / B in a cell: the selected text coloured, or its colour taken away (PRD P-19). */
+function colorInCell(el: HTMLElement, color: TextColor | null) {
+  const offsets = selectionOffsets(el);
+  if (!offsets) return;
+  const value = el.textContent ?? '';
+  const edit = applyTextColor(value, offsets[0], offsets[1], color);
+  setCellText(el, applyBold(value, edit), edit.selFrom, edit.selTo);
+}
+
+/** The colour keys after Ctrl+K (by key position, so they work with the Korean layout too). */
+const COLOR_KEYS: Record<string, TextColor | null> = {
+  KeyR: 'red',
+  KeyG: 'green',
+  KeyB: 'blue',
+  KeyX: null,
+  Digit0: null,
+};
+const COLOR_LABELS: Record<TextColor, string> = { red: '빨강', green: '초록', blue: '파랑' };
+
 /**
  * Whether the caret is on the cell's first (`up`) or last line, counting lines that
  * wrap: there ↑ / ↓ go to the next cell instead of to another line of the cell.
@@ -127,10 +148,7 @@ function onEdgeLine(el: HTMLElement, up: boolean): boolean {
   const value = (el.textContent ?? '').replace(/\n$/, '');
   const caret = Math.min(up ? offsets[0] : offsets[1], value.length);
   if (up ? value.slice(0, caret).includes('\n') : value.slice(caret).includes('\n')) return false;
-  const sel = window.getSelection()!;
-  const range = sel.getRangeAt(0).cloneRange();
-  range.collapse(up);
-  const rect = range.getClientRects()[0];
+  const rect = caretRect(el, up ? offsets[0] : offsets[1]);
   if (!rect) return true;
   const box = el.getBoundingClientRect();
   const style = getComputedStyle(el);
@@ -138,6 +156,41 @@ function onEdgeLine(el: HTMLElement, up: boolean): boolean {
   return up
     ? rect.top - (box.top + parseFloat(style.paddingTop)) < line / 2
     : box.bottom - parseFloat(style.paddingBottom) - rect.bottom < line / 2;
+}
+
+/**
+ * Where a caret at `offset` of `el`'s text is drawn. Measured in the text node itself: a
+ * caret placed on the cell element (as on entering a cell) has no box of its own.
+ */
+function caretRect(el: HTMLElement, offset: number): DOMRect | null {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let node: Text | null = null;
+  let local = offset;
+  for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
+    node = n;
+    if (local <= n.length) break;
+    local -= n.length;
+  }
+  if (!node) return null;
+  local = Math.min(local, node.length);
+  const range = document.createRange();
+  range.setStart(node, local);
+  range.collapse(true);
+  const rect = range.getClientRects()[0];
+  if (rect) return rect;
+  // No box for the bare caret: the character next to it is on the same line.
+  if (local > 0 && node.data[local - 1] !== '\n') {
+    range.setStart(node, local - 1);
+    range.setEnd(node, local);
+    const rects = range.getClientRects();
+    return rects[rects.length - 1] ?? null;
+  }
+  if (local < node.length) {
+    range.setStart(node, local);
+    range.setEnd(node, local + 1);
+    return range.getClientRects()[0] ?? null;
+  }
+  return null;
 }
 
 /** The caret's offset in `el`'s text, or null when text is selected or the caret is elsewhere. */
@@ -188,12 +241,14 @@ function withCopyButton(html: string) {
  * Puts a table on the clipboard twice: as HTML (Excel, Word and mail take it as a table)
  * and as its markdown (plain-text editors, this app's Editor).
  */
-async function copyTable(markdown: string): Promise<boolean> {
-  const html = renderMarkdown(markdown);
+const copyTable = (markdown: string) => writeClipboard(markdown, renderMarkdown(markdown));
+
+/** Text and HTML on the clipboard together. */
+async function writeClipboard(text: string, html: string): Promise<boolean> {
   try {
     await navigator.clipboard.write([
       new ClipboardItem({
-        'text/plain': new Blob([markdown], { type: 'text/plain' }),
+        'text/plain': new Blob([text], { type: 'text/plain' }),
         'text/html': new Blob([html], { type: 'text/html' }),
       }),
     ]);
@@ -203,7 +258,7 @@ async function copyTable(markdown: string): Promise<boolean> {
     const onCopy = (e: ClipboardEvent) => {
       e.preventDefault();
       e.stopImmediatePropagation();
-      e.clipboardData?.setData('text/plain', markdown);
+      e.clipboardData?.setData('text/plain', text);
       e.clipboardData?.setData('text/html', html);
     };
     document.addEventListener('copy', onCopy, true);
@@ -214,6 +269,51 @@ async function copyTable(markdown: string): Promise<boolean> {
     }
   }
 }
+
+/** Selected cells of one table (PRD P-20): the table block, and the cells the drag began and ended on. */
+interface CellRange {
+  from: number;
+  a: CellPos;
+  b: CellPos;
+}
+
+const CELL_SELECTOR = '[data-table][data-from] > table th, [data-table][data-from] > table td';
+const cellOf = (target: EventTarget | null) =>
+  target instanceof Element ? target.closest<HTMLTableCellElement>(CELL_SELECTOR) : null;
+const tableFromOf = (cell: Element) => Number(cell.closest<HTMLElement>('[data-table][data-from]')?.dataset.from);
+
+/** A rendered cell's text: its `<br>`s as line breaks, `&nbsp;`s as spaces. */
+function cellPlainText(cell: HTMLTableCellElement | null): string {
+  if (!cell) return '';
+  const copy = cell.cloneNode(true) as HTMLElement;
+  for (const br of copy.querySelectorAll('br')) br.replaceWith('\n');
+  return (copy.textContent ?? '').replace(/\u00a0/g, ' ');
+}
+
+/** Copies the selected cells as tab-separated text and as an HTML table (for Excel). */
+async function copyCellRange(article: HTMLElement, range: CellRange): Promise<boolean> {
+  const blockEl = article.querySelector<HTMLElement>(`[data-table][data-from="${range.from}"]`);
+  const table = blockEl?.querySelector<HTMLTableElement>(':scope > table');
+  if (!blockEl || !table) return false;
+  const r = cellRect(range.a, range.b);
+  const texts: string[][] = [];
+  const htmls: string[][] = [];
+  for (let row = r.top; row <= r.bottom; row++) {
+    const cells = Array.from({ length: r.right - r.left + 1 }, (_, i) => cellAt(table, row, r.left + i));
+    texts.push(cells.map(cellPlainText));
+    htmls.push(cells.map((c) => c?.innerHTML ?? ''));
+  }
+  const ok = await writeClipboard(toTsv(texts), toHtmlTable(htmls, r.top === 0));
+  if (ok) {
+    blockEl.classList.add('cells-copied');
+    window.setTimeout(() => blockEl.classList.remove('cells-copied'), 600);
+  }
+  return ok;
+}
+
+const isEditableTarget = (el: Element | null) =>
+  !!el &&
+  (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement).isContentEditable);
 
 const isCalloutHtml = (html: string) => html.startsWith('<div class="callout"');
 const isTableHtml = (html: string) => html.startsWith('<table');
@@ -285,6 +385,13 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
   const pendingCell = useRef<({ from: number } & NextCell) | null>(null);
   /** Clicks to ignore: the one ending a column drag. */
   const skipClick = useRef(false);
+  /** Cells selected by dragging across them or Shift+click (P-20); Ctrl+C copies them. */
+  const [cellRange, setCellRange] = useState<CellRange | null>(null);
+  /** A press on a cell: becomes a cell selection once the pointer reaches another cell. */
+  const cellDrag = useRef<{ from: number; a: CellPos; ranging: boolean } | null>(null);
+  /** Ctrl+K was pressed in a cell: the next key picks a colour; the mini buttons are shown here (P-19). */
+  const [colorPick, setColorPick] = useState<{ x: number; y: number } | null>(null);
+  const colorChord = useRef(false);
 
   /** The latest render's cell handlers; the cell's listeners stay the same functions. */
   const cellHandlers = useRef<{ key: (e: KeyboardEvent) => void; blur: () => void }>({
@@ -300,6 +407,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
   const startCellEdit = (cell: HTMLTableCellElement, atStart = false) => {
     if (cellEdit.current?.el === cell) return;
     finishCellEdit(true);
+    setCellRange(null);
     const blockEl = cell.closest<HTMLElement>('[data-table][data-from]');
     const block = blockEl && blocks.find((b) => b.from === Number(blockEl.dataset.from));
     const pos = cellPosition(cell);
@@ -334,6 +442,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     const c = cellEdit.current;
     if (!c) return;
     cellEdit.current = null;
+    closeColorPick();
     const value = (c.el.textContent ?? '').replace(/\u00a0/g, ' ');
     c.el.removeEventListener('keydown', cellListeners.current.key);
     c.el.removeEventListener('blur', cellListeners.current.blur);
@@ -364,6 +473,16 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     const rows = table?.rows.length ?? 1;
     const cols = c.el.parentElement ? (c.el.parentElement as HTMLTableRowElement).cells.length : 1;
     let next: NextCell | undefined;
+    if (colorChord.current && !['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) {
+      // The key after Ctrl+K: R / G / B colour the selection, X / 0 take its colour away.
+      closeColorPick();
+      if (e.code in COLOR_KEYS || e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.code in COLOR_KEYS) colorInCell(c.el, COLOR_KEYS[e.code]);
+        return;
+      }
+    }
     // Korean IME: a moving key while a syllable is being composed first commits it, and
     // the committed text lands after this keydown. Acting now would save the cell
     // without it and type it into the next cell, so the key waits for compositionend.
@@ -392,6 +511,12 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
       e.preventDefault();
       e.stopPropagation();
       insertCellText(c.el, '\n');
+      return;
+    }
+    if (mod && !e.shiftKey && !e.altKey && (e.code === 'KeyK' || e.key.toLowerCase() === 'k')) {
+      e.preventDefault();
+      e.stopPropagation();
+      openColorPick(c.el);
       return;
     }
     if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
@@ -428,6 +553,27 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     finishCellEdit(true, next);
   };
   const onCellBlur = () => finishCellEdit(true);
+
+  /** Shows the R / G / B buttons next to the selected text (or the caret). */
+  const openColorPick = (el: HTMLElement) => {
+    const offsets = selectionOffsets(el);
+    const sel = window.getSelection();
+    let rect: DOMRect | null = sel && sel.rangeCount && offsets ? sel.getRangeAt(0).getBoundingClientRect() : null;
+    if (!rect || (!rect.width && !rect.height)) rect = offsets ? caretRect(el, offsets[1]) : null;
+    rect ??= el.getBoundingClientRect();
+    colorChord.current = true;
+    const above = rect.top - 36;
+    setColorPick({ x: rect.right + 4, y: above >= 4 ? above : rect.bottom + 6 });
+  };
+  const closeColorPick = () => {
+    colorChord.current = false;
+    setColorPick(null);
+  };
+  const pickColor = (color: TextColor | null) => {
+    const c = cellEdit.current;
+    closeColorPick();
+    if (c) colorInCell(c.el, color);
+  };
   useEffect(() => {
     cellHandlers.current = { key: onCellKey, blur: onCellBlur };
   });
@@ -455,21 +601,98 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
 
   /** Dragging a column's right edge sets its width (P-18). */
   const onPointerDown = (e: React.PointerEvent) => {
+    cellDrag.current = null;
     if (e.button !== 0) return;
     const edge = resizeEdgeAt(e.target, e.clientX);
     const blockEl = edge?.table.closest<HTMLElement>('[data-table][data-from]');
     const n = blockEl ? tableIndex.get(Number(blockEl.dataset.from)) : undefined;
-    if (!edge || n === undefined) return;
-    // No text selection, no editing: pointerdown's default also starts the mouse events.
-    e.preventDefault();
-    finishCellEdit(true);
+    if (edge && n !== undefined) {
+      // No text selection, no editing: pointerdown's default also starts the mouse events.
+      e.preventDefault();
+      finishCellEdit(true);
+      setCellRange(null);
+      skipClick.current = true;
+      dragColumnEdge(edge.table, edge.col, e.clientX, (widths) => saveColumnWidths(imageBase.docPath, n, widths));
+      return;
+    }
+    const cell = cellOf(e.target);
+    const pos = cell && cellPosition(cell);
+    if (!cell || !pos) {
+      setCellRange(null);
+      return;
+    }
+    const from = tableFromOf(cell);
+    if (e.shiftKey) {
+      // Shift+click: from the cell being edited (or the selection's first cell) to this one.
+      const c = cellEdit.current;
+      const anchor = c && c.from === from ? { row: c.row, col: c.col } : cellRange?.from === from ? cellRange.a : null;
+      if (anchor) {
+        e.preventDefault();
+        finishCellEdit(true);
+        setCellRange({ from, a: anchor, b: pos });
+        ignoreNextClick();
+        return;
+      }
+    }
+    setCellRange(null);
+    cellDrag.current = { from, a: pos, ranging: false };
+    window.addEventListener(
+      'pointerup',
+      () => {
+        if (cellDrag.current?.ranging) ignoreNextClick();
+        cellDrag.current = null;
+      },
+      { once: true },
+    );
+  };
+  /** The click that ends a drag (it may land elsewhere, or not come at all). */
+  const ignoreNextClick = () => {
     skipClick.current = true;
-    dragColumnEdge(edge.table, edge.col, e.clientX, (widths) => saveColumnWidths(imageBase.docPath, n, widths));
+    window.setTimeout(() => (skipClick.current = false), 0);
   };
   const onPointerMove = (e: React.PointerEvent) => {
     const article = articleRef.current;
     if (article && !e.buttons) article.classList.toggle('column-edge', !!resizeEdgeAt(e.target, e.clientX));
+    const drag = cellDrag.current;
+    if (!drag || !(e.buttons & 1)) return;
+    const cell = cellOf(e.target);
+    const pos = cell && tableFromOf(cell) === drag.from ? cellPosition(cell) : null;
+    if (!pos) return;
+    if (!drag.ranging) {
+      if (pos.row === drag.a.row && pos.col === drag.a.col) return; // still selecting text in the cell
+      drag.ranging = true;
+      finishCellEdit(true);
+    }
+    window.getSelection()?.removeAllRanges();
+    setCellRange((r) => (r && r.b.row === pos.row && r.b.col === pos.col ? r : { from: drag.from, a: drag.a, b: pos }));
   };
+
+  // While cells are selected: Ctrl+C copies them, Esc or a press outside the Preview clears them.
+  useEffect(() => {
+    if (!cellRange) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (isEditableTarget(document.activeElement)) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setCellRange(null);
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.code === 'KeyC' || e.key === 'c')) {
+        const article = articleRef.current;
+        if (!article) return;
+        e.preventDefault();
+        e.stopPropagation();
+        void copyCellRange(article, cellRange);
+      }
+    };
+    const onDown = (e: PointerEvent) => {
+      if (!articleRef.current?.contains(e.target as Node)) setCellRange(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onDown, true);
+    };
+  }, [cellRange]);
 
   useEffect(() => {
     const article = articleRef.current;
@@ -480,6 +703,15 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
       const n = tableIndex.get(Number(el.dataset.from));
       if (table && n !== undefined) applyColumnWidths(table, loadColumnWidths(imageBase.docPath, n));
     }
+    for (const el of article.querySelectorAll('.cell-selected')) el.classList.remove('cell-selected');
+    const selTable =
+      cellRange && article.querySelector<HTMLTableElement>(`[data-table][data-from="${cellRange.from}"] > table`);
+    if (cellRange && selTable) {
+      const r = cellRect(cellRange.a, cellRange.b);
+      for (let row = r.top; row <= r.bottom; row++)
+        for (let col = r.left; col <= r.right; col++) cellAt(selTable, row, col)?.classList.add('cell-selected');
+    }
+    article.classList.toggle('cells-selecting', !!cellRange);
     // After an edit moved to the next cell (Tab / Enter), that cell is edited once redrawn.
     const next = pendingCell.current;
     pendingCell.current = null;
@@ -771,7 +1003,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
         data-table={table ? '' : undefined}
         title={
           table
-            ? '셀을 클릭해서 편집 (Tab·Enter·방향키로 셀 이동) · 오른쪽 클릭: 행·열 추가/삭제 · 열 경계를 끌어 너비 조절'
+            ? '셀을 클릭해서 편집 (Tab·Enter·방향키로 셀 이동) · 셀을 끌어 여러 칸 선택 → Ctrl+C로 복사 · 오른쪽 클릭: 행·열 추가/삭제 · 열 경계를 끌어 너비 조절'
             : undefined
         }
         data-from={editable ? block.from : undefined}
@@ -853,6 +1085,31 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
           </div>
         )}
       </article>
+      {colorPick && (
+        <div
+          className="color-pick"
+          role="toolbar"
+          aria-label="글자 색"
+          style={{ left: colorPick.x, top: colorPick.y }}
+          // The cell keeps the focus (a blur would end its edit).
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          {TEXT_COLORS.map((color) => (
+            <button
+              key={color}
+              type="button"
+              className={`color-pick-${color}`}
+              title={`${COLOR_LABELS[color]} (${color[0].toUpperCase()})`}
+              onClick={() => pickColor(color)}
+            >
+              {color[0].toUpperCase()}
+            </button>
+          ))}
+          <button type="button" className="color-pick-clear" title="색 지우기 (X)" onClick={() => pickColor(null)}>
+            ✕
+          </button>
+        </div>
+      )}
       {menu && (
         <BlockMenu
           menu={menu}

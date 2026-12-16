@@ -5,7 +5,7 @@ import type { Root as HastRoot } from 'hast';
 import type { TextEdit } from '../treeOps/treeOps';
 import { calloutHandlers } from './callout';
 import { wikiImageText } from './images';
-import { htmlLineBreak } from './lineBreak';
+import { htmlInline, rehypeTextColor } from './textColor';
 import { parseMarkdown } from './parse';
 
 /** One top-level block of the preview, tied to its source range. */
@@ -16,10 +16,10 @@ export interface RenderedBlock {
   html: string;
 }
 
-// Raw HTML in the markdown is dropped (remark-rehype default; a bare `<br>` excepted, lineBreak.ts), so the html is safe to inject.
-const toHast = unified().use(remarkRehype, {
-  handlers: { ...calloutHandlers, text: wikiImageText, html: htmlLineBreak },
-});
+// Raw HTML in the markdown is dropped (remark-rehype default; a bare `<br>` and colour spans excepted, textColor.ts), so the html is safe to inject.
+const toHast = unified()
+  .use(remarkRehype, { handlers: { ...calloutHandlers, text: wikiImageText, html: htmlInline } })
+  .use(rehypeTextColor);
 
 /**
  * Renders the document as separate top-level blocks (paragraph, heading, list,

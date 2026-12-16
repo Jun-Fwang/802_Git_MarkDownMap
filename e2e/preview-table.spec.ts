@@ -114,6 +114,100 @@ test('Ctrl+Enter breaks a line in a cell, stored as <br>; ↑/↓ go through its
   await page.keyboard.press('Escape');
 });
 
+test('↑ in a cell whose long text wraps goes up its lines first (entered with a click)', async ({ page }) => {
+  await openDoc(page);
+  await cell(page, 2, 0).click(); // 배
+  await page.keyboard.press('Escape');
+  await cell(page, 2, 0).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' 가나다라마바사'.repeat(30));
+  await page.keyboard.press('Enter');
+  // Entered again: the caret is at the end, on the last wrapped line.
+  await cell(page, 2, 0).click();
+  await page.keyboard.press('ArrowUp');
+  await expect(cell(page, 2, 0)).toHaveClass(/cell-editing/);
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('ArrowUp');
+  await expect(cell(page, 1, 0)).toHaveClass(/cell-editing/);
+  await page.keyboard.press('Escape');
+});
+
+/** The clipboard's text and HTML (Windows line breaks made plain). */
+async function readClipboard(page: Page) {
+  return page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    return {
+      text: (await (await item.getType('text/plain')).text()).replace(/\r\n/g, '\n'),
+      html: await (await item.getType('text/html')).text(),
+    };
+  });
+}
+
+test('dragging across cells selects them; Ctrl+C copies them for Excel', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openDoc(page);
+  const start = (await cell(page, 1, 0).boundingBox())!;
+  const end = (await cell(page, 2, 1).boundingBox())!;
+  await page.mouse.move(start.x + 10, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(end.x + 10, end.y + end.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.locator('.cell-selected')).toHaveCount(4);
+  await expect(page.locator('.cell-editing')).toHaveCount(0);
+  await page.keyboard.press('Control+c');
+  await expect(page.locator('.cells-copied')).toHaveCount(1); // written
+  const copied = await readClipboard(page);
+  expect(copied.text).toBe('사과\t1\n배\t2');
+  expect(copied.html).toContain('<tr><td>사과</td><td><strong>1</strong></td></tr>');
+  expect(await sourceText(page)).toBe(DOC);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.cell-selected')).toHaveCount(0);
+  // Shift+click from the cell being edited; the header row is copied as a header.
+  await cell(page, 0, 0).click();
+  await cell(page, 1, 1).click({ modifiers: ['Shift'] });
+  await expect(page.locator('.cell-selected')).toHaveCount(4);
+  await expect(page.locator('.cell-editing')).toHaveCount(0);
+  await expect(page.locator('.cells-copied')).toHaveCount(0);
+  await page.keyboard.press('Control+c');
+  await expect(page.locator('.cells-copied')).toHaveCount(1);
+  expect((await readClipboard(page)).html).toContain('<tr><th>이름</th><th>값</th></tr>');
+  // A click on a cell edits it again and clears the selection.
+  await cell(page, 2, 0).click();
+  await expect(cell(page, 2, 0)).toHaveClass(/cell-editing/);
+  await expect(page.locator('.cell-selected')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+});
+
+test('Ctrl+K then R / G / B colours the selected text of a cell, with mini buttons', async ({ page }) => {
+  await openDoc(page);
+  await cell(page, 2, 0).click(); // 배
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Control+k');
+  const pick = page.getByRole('toolbar', { name: '글자 색' });
+  await expect(pick).toBeVisible();
+  await page.keyboard.press('r');
+  await expect(pick).toBeHidden();
+  await expect(cell(page, 2, 0)).toHaveText('<span style="color:red">배</span>');
+  // The mini buttons work too: the same text, now blue.
+  await page.keyboard.press('Control+k');
+  await pick.getByRole('button', { name: 'B' }).click();
+  await expect(cell(page, 2, 0)).toHaveText('<span style="color:blue">배</span>');
+  await page.keyboard.press('Enter');
+  expect(await sourceText(page)).toContain('| <span style="color:blue">배</span> | 2 |');
+  await expect(cell(page, 2, 0).locator('span')).toHaveCSS('color', 'rgb(28, 126, 214)');
+  // Esc after Ctrl+K only closes the buttons; X takes the colour away.
+  await cell(page, 2, 0).click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Control+k');
+  await page.keyboard.press('Escape');
+  await expect(pick).toBeHidden();
+  await expect(cell(page, 2, 0)).toHaveClass(/cell-editing/);
+  await page.keyboard.press('Control+k');
+  await page.keyboard.press('x');
+  await expect(cell(page, 2, 0)).toHaveText('배');
+  await page.keyboard.press('Escape');
+});
+
 test('spaces typed in a cell are kept and shown: at its edges as &nbsp;', async ({ page }) => {
   await openDoc(page);
   await cell(page, 2, 0).click(); // 배

@@ -2048,6 +2048,69 @@ body.resizing-columns {
   white-space: pre-wrap;
 }
 
+/* Cells selected by dragging across them or Shift+click (PRD P-20); Ctrl+C copies them. */
+.markdown-body.cells-selecting [data-table] {
+  user-select: none;
+}
+
+.markdown-body td.cell-selected,
+.markdown-body th.cell-selected {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.markdown-body [data-table].cells-copied .cell-selected {
+  background: color-mix(in srgb, var(--accent) 38%, transparent);
+  transition: background 0.3s;
+}
+
+/* Ctrl+K in a cell: R / G / B next to the selected text (PRD P-19). */
+.color-pick {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+}
+
+.color-pick button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.color-pick button:hover {
+  border-color: var(--fg);
+}
+
+.color-pick .color-pick-red {
+  background: #e03131;
+}
+
+.color-pick .color-pick-green {
+  background: #2f9e44;
+}
+
+.color-pick .color-pick-blue {
+  background: #1c7ed6;
+}
+
+.color-pick .color-pick-clear {
+  background: var(--bg-soft);
+  color: var(--fg);
+  border-color: var(--border);
+}
+
 .view-error {
   display: flex;
   flex-direction: column;
