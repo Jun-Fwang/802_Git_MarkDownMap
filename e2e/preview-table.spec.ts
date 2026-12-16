@@ -134,6 +134,32 @@ test('spaces typed in a cell are kept and shown: at its edges as &nbsp;', async 
   await page.keyboard.press('Escape');
 });
 
+test('표 복사 (shown while a cell is edited) copies the whole table as markdown and HTML', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openDoc(page);
+  const button = page.locator('[data-table] .table-copy-btn');
+  await expect(button).toBeHidden();
+  await cell(page, 2, 0).click(); // 배
+  await page.keyboard.type('즙');
+  await expect(button).toBeVisible();
+  await button.click();
+  await expect(button).toHaveText('복사됨 ✓');
+  // Still editing the same cell; the copy has its text as it is now.
+  await expect(cell(page, 2, 0)).toHaveClass(/cell-editing/);
+  const copied = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    return {
+      text: (await (await item.getType('text/plain')).text()).replace(/\r\n/g, '\n'),
+      html: await (await item.getType('text/html')).text(),
+    };
+  });
+  expect(copied.text).toBe('| 이름 | 값 |\n| --- | ---: |\n| 사과 | **1** |\n| 배즙 | 2 |');
+  expect(copied.html).toContain('<td>배즙</td>');
+  expect(copied.html).toContain('<strong>1</strong>');
+  await page.keyboard.press('Escape');
+  await expect(button).toBeHidden();
+});
+
 test('Ctrl+B makes the selected text of a cell bold', async ({ page }) => {
   await openDoc(page);
   await cell(page, 2, 0).click(); // 배

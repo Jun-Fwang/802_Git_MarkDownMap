@@ -27,6 +27,7 @@ import {
   cellEditText,
 } from '../../core/markdown/table';
 import { applyBold, toggleBold } from '../../core/markdown/bold';
+import { renderMarkdown } from '../../core/markdown/render';
 import type { FoldState } from '../../core/outline/fold';
 import type { Range } from '../../core/outline/outline';
 import type { TextEdit } from '../../core/treeOps/treeOps';
@@ -175,6 +176,45 @@ function withColorButton(html: string) {
   return html.replace(/^<div class="callout"[^>]*>/, (open) => open + button);
 }
 
+/** "표 복사" on a table (shown while one of its cells is edited, PRD P-17). */
+function withCopyButton(html: string) {
+  return (
+    '<button type="button" class="table-copy-btn" title="표 전체를 복사 (엑셀·워드에는 표로, 마크다운 편집기에는 마크다운으로 붙여넣기)">표 복사</button>' +
+    html
+  );
+}
+
+/**
+ * Puts a table on the clipboard twice: as HTML (Excel, Word and mail take it as a table)
+ * and as its markdown (plain-text editors, this app's Editor).
+ */
+async function copyTable(markdown: string): Promise<boolean> {
+  const html = renderMarkdown(markdown);
+  try {
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        'text/plain': new Blob([markdown], { type: 'text/plain' }),
+        'text/html': new Blob([html], { type: 'text/html' }),
+      }),
+    ]);
+    return true;
+  } catch {
+    // Older webviews: the copy command, with both formats set on its event.
+    const onCopy = (e: ClipboardEvent) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      e.clipboardData?.setData('text/plain', markdown);
+      e.clipboardData?.setData('text/html', html);
+    };
+    document.addEventListener('copy', onCopy, true);
+    try {
+      return document.execCommand('copy');
+    } finally {
+      document.removeEventListener('copy', onCopy, true);
+    }
+  }
+}
+
 const isCalloutHtml = (html: string) => html.startsWith('<div class="callout"');
 const isTableHtml = (html: string) => html.startsWith('<table');
 
@@ -270,6 +310,11 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     cellEdit.current = { el: cell, from: block.from, to: block.to, ...pos, raw, shown, html: cell.innerHTML };
     cell.textContent = shown;
     cell.classList.add('cell-editing');
+    blockEl.classList.add('table-editing');
+    // "표 복사" goes right of the table, or above its corner when the page has no room there.
+    const page = blockEl.closest('.preview-scroll') ?? document.documentElement;
+    const room = page.getBoundingClientRect().right - blockEl.getBoundingClientRect().right;
+    blockEl.classList.toggle('copy-above', room < 90);
     try {
       cell.contentEditable = 'plaintext-only';
     } catch {
@@ -294,6 +339,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     c.el.removeEventListener('blur', cellListeners.current.blur);
     c.el.removeAttribute('contenteditable');
     c.el.classList.remove('cell-editing');
+    c.el.closest('[data-table]')?.classList.remove('table-editing', 'copy-above');
     // Put the rendered cell back first: an edit that renders the same html would not redraw it.
     c.el.innerHTML = c.html;
     const table = c.el.closest('table');
@@ -475,10 +521,31 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     onEdit({ from: text.length, to: text.length, insert: sep + edit.insert + '\n' });
   };
 
+  /** "표 복사": the table's markdown, with the cell being edited as it is now. */
+  const copyWholeTable = async (button: HTMLButtonElement) => {
+    const blockEl = button.closest<HTMLElement>('[data-table][data-from]');
+    const block = blockEl && blocks.find((b) => b.from === Number(blockEl.dataset.from));
+    if (!block) return;
+    let source = text.slice(block.from, block.to);
+    const c = cellEdit.current;
+    if (c && c.from === block.from) {
+      const value = (c.el.textContent ?? '').replace(/\u00a0/g, ' ');
+      if (value !== c.shown) source = setTableCell(source, c.row, c.col, value) ?? source;
+    }
+    const ok = await copyTable(source.replace(/\s+$/, ''));
+    button.textContent = ok ? '복사됨 ✓' : '복사 실패';
+    window.setTimeout(() => (button.textContent = '표 복사'), 1500);
+  };
+
   // Links open in the system browser; never navigate the app window.
   const onClick = (e: React.MouseEvent) => {
     if (skipClick.current) {
       skipClick.current = false;
+      return;
+    }
+    const copyButton = (e.target as Element).closest<HTMLButtonElement>('.table-copy-btn');
+    if (copyButton) {
+      void copyWholeTable(copyButton);
       return;
     }
     const colorButton = (e.target as Element).closest<HTMLElement>('.callout-color-btn');
@@ -524,6 +591,11 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
   const onMouseDown = (e: React.MouseEvent) => {
     pressed.current = null;
     const target = e.target as Element;
+    // The cell being edited keeps the focus (a blur would end its edit and hide the button).
+    if (target.closest('.table-copy-btn')) {
+      e.preventDefault();
+      return;
+    }
     if (e.button !== 0 || target.closest('a[href], .editing, input, button, [data-table]')) return;
     const hit = editTargetOf(target);
     if (!hit) return;
@@ -691,6 +763,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     let html = heading ? withFoldButton(block.html, folded, headingText(block.html)) : block.html;
     if (editable && isCalloutHtml(html)) html = withColorButton(html);
     const table = editable && isTableHtml(html);
+    if (table) html = withCopyButton(html);
     return (
       <div
         key={`${i}-${block.from}`}

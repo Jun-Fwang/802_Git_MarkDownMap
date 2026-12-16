@@ -1983,7 +1983,44 @@ body.resizing-panes {
    below the table, off screen for a tall one): it overflows, and the Preview's own
    horizontal scrollbar at the bottom of the window scrolls it. */
 .markdown-body [data-table] {
+  position: relative;
   overflow-x: visible;
+  /* As wide as its table (up to the page), so "표 복사" sits at the table's corner. */
+  width: fit-content;
+  max-width: 100%;
+}
+
+/* "표 복사": right of the table's header row while one of its cells is edited (PRD P-17),
+   clear of the text above and below. */
+.table-copy-btn {
+  display: none;
+  position: absolute;
+  top: 4px;
+  left: calc(100% + 8px);
+  white-space: nowrap;
+  z-index: 2;
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.table-copy-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.markdown-body [data-table].table-editing .table-copy-btn {
+  display: block;
+}
+
+.markdown-body [data-table].copy-above .table-copy-btn {
+  top: -30px;
+  right: 0;
+  left: auto;
 }
 
 .markdown-body [data-table] th,
