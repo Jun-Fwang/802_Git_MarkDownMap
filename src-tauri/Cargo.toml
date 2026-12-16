@@ -1,6 +1,6 @@
 [package]
 name = "markdownmap"
-version = "0.1.13"
+version = "0.1.14"
 description = "Markdown editor with Editor, Preview and MindMap modes"
 authors = ["Jun-Fwang"]
 edition = "2024"
