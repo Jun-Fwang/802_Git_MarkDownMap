@@ -178,7 +178,8 @@ test('dragging across cells selects them; Ctrl+C copies them for Excel', async (
   await expect(page.locator('.cell-selected')).toHaveCount(0);
   // Shift+click from the cell being edited; the header row is copied as a header.
   await cell(page, 0, 0).click();
-  await cell(page, 1, 1).click({ modifiers: ['Shift'] });
+  // Held like a real click: the selection must outlast the release.
+  await cell(page, 1, 1).click({ modifiers: ['Shift'], delay: 120 });
   await expect(page.locator('.cell-selected')).toHaveCount(4);
   await expect(page.locator('.cell-editing')).toHaveCount(0);
   await expect(page.locator('.cells-copied')).toHaveCount(0);

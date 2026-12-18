@@ -757,7 +757,9 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
         e.preventDefault();
         finishCellEdit(true);
         setCellRange({ from, a: anchor, b: pos });
-        ignoreNextClick();
+        // The click comes after the button is released, which may be well after this press.
+        skipClick.current = true;
+        window.addEventListener('pointerup', ignoreNextClick, { once: true });
         return;
       }
     }
