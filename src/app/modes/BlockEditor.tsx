@@ -1,4 +1,4 @@
-import { useContext, useEffect, useImperativeHandle, useRef, type Ref } from 'react';
+import { useContext, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Crepe } from '@milkdown/crepe';
 import { editorViewCtx, remarkStringifyOptionsCtx } from '@milkdown/kit/core';
 import { Selection, TextSelection } from '@milkdown/kit/prose/state';
@@ -8,8 +8,12 @@ import { $prose, $view } from '@milkdown/kit/utils';
 import '@milkdown/crepe/theme/common/style.css';
 import { detectStyle } from '../../core/markdown/blocks';
 import { isRemoteSrc } from '../../core/markdown/images';
+import type { TextColor } from '../../core/markdown/textColor';
+import { ColorPick } from '../ColorPick';
+import { COLOR_KEYS, colorPickPlace, isColorChordKey, isModifierKey } from '../colorKeys';
 import { ImageBaseContext, localImageUrl, type ImageBase } from '../localImages';
 import { formatMenuPlugin } from './formatMenu';
+import { colorPlugins, colorSelection, insertLineBreak } from './milkdownColor';
 
 export interface BlockEditorHandle {
   /** Ends editing now and reports the result (no-op if already reported). */
@@ -30,7 +34,7 @@ interface BlockEditorProps {
   holdHeight?: number;
   /** Called exactly once when editing ends: what the editor produced at the start and at the end. */
   onCommit: (initial: string, final: string) => void;
-  /** The user asked to stop editing (Esc, Ctrl+Enter, click outside). */
+  /** The user asked to stop editing (Esc, click outside). */
   onRequestClose: () => void;
   /**
    * "/ " menu → 콜아웃 (PRD P-14): ends editing; what the editor produced at the start, its
@@ -42,7 +46,8 @@ interface BlockEditorProps {
 
 /**
  * WYSIWYG editor (Milkdown Crepe) for one preview block (PRD P-2 ~ P-6):
- * `/` slash menu, markdown shortcuts while typing, floating format toolbar.
+ * `/` slash menu, markdown shortcuts while typing, floating format toolbar. As in table
+ * cells: Ctrl+K → R / G / B text colour, Ctrl+Enter line break (P-19, P-21).
  */
 export function BlockEditor({
   source,
@@ -61,6 +66,9 @@ export function BlockEditor({
   const onCloseRef = useRef(onRequestClose);
   const onCalloutRef = useRef(onMakeCallout);
   const imageBase = useContext(ImageBaseContext);
+  /** The R / G / B buttons after Ctrl+K, while the next key picks the colour. */
+  const [colorPick, setColorPick] = useState<{ x: number; y: number } | null>(null);
+  const colorChord = useRef(false);
   useEffect(() => {
     onCommitRef.current = onCommit;
     onCloseRef.current = onRequestClose;
@@ -118,6 +126,7 @@ export function BlockEditor({
       };
       crepe.editor.use($prose(() => formatMenuPlugin(onCalloutRef.current ? [calloutItem] : [])));
       crepe.editor.use(localImageView(imageBase));
+      crepe.editor.use(colorPlugins);
       crepeRef.current = crepe;
       const created = crepe;
       void created.create().then(() => {
@@ -161,13 +170,67 @@ export function BlockEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Esc / Ctrl+Enter finish editing; so does a click anywhere outside the editor and its menus.
+  const editorView = (): EditorView | null => {
+    const crepe = crepeRef.current;
+    if (!crepe || initialRef.current === null) return null;
+    return crepe.editor.action((ctx) => ctx.get(editorViewCtx));
+  };
+  const closeColorPick = () => {
+    colorChord.current = false;
+    setColorPick(null);
+  };
+  const pickColor = (color: TextColor | null) => {
+    closeColorPick();
+    const view = editorView();
+    if (view) colorSelection(view, color);
+  };
+  const pickColorRef = useRef(pickColor);
+  useEffect(() => {
+    pickColorRef.current = pickColor;
+  });
+
+  // Esc finishes editing; so does a click anywhere outside the editor and its menus.
+  // Taken before the editor sees the key: Ctrl+K and the colour key after it, Ctrl+Enter.
   useEffect(() => {
     const root = rootRef.current!;
     const onKey = (e: KeyboardEvent) => {
+      if (colorChord.current && !isModifierKey(e)) {
+        // The key after Ctrl+K: R / G / B colour the selection, X / 0 take its colour away.
+        colorChord.current = false;
+        setColorPick(null);
+        if (e.code in COLOR_KEYS || e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.code in COLOR_KEYS) pickColorRef.current(COLOR_KEYS[e.code]);
+          return;
+        }
+      }
+      if (isColorChordKey(e)) {
+        const view = editorView();
+        if (!view) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const { from, to } = view.state.selection;
+        const start = view.coordsAtPos(from);
+        const end = view.coordsAtPos(to);
+        colorChord.current = true;
+        setColorPick(colorPickPlace({ top: Math.min(start.top, end.top), right: end.right, bottom: end.bottom }));
+        return;
+      }
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        const view = editorView();
+        if (view && insertLineBreak(view)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }
+    };
+    // After the editor: its menus take Esc first (closing the menu, not the editor).
+    const onKeyAfter = (e: KeyboardEvent) => {
       // Esc while a Korean syllable is being composed only cancels the composition (IME).
       if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
+      if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
         onCloseRef.current();
@@ -175,20 +238,29 @@ export function BlockEditor({
     };
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Element | null;
+      if (target?.closest('.color-pick')) return;
+      if (colorChord.current) closeColorPick();
       if (!target || root.contains(target)) return;
       // Crepe's slash menu, toolbar and tooltips may be placed outside the root.
       if (target.closest('[class*="milkdown"]')) return;
       onCloseRef.current();
     };
-    root.addEventListener('keydown', onKey);
+    root.addEventListener('keydown', onKey, true);
+    root.addEventListener('keydown', onKeyAfter);
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => {
-      root.removeEventListener('keydown', onKey);
+      root.removeEventListener('keydown', onKey, true);
+      root.removeEventListener('keydown', onKeyAfter);
       document.removeEventListener('pointerdown', onPointerDown, true);
     };
   }, []);
 
-  return <div className="block-editor" ref={rootRef} style={holdHeight ? { minHeight: holdHeight } : undefined} />;
+  return (
+    <>
+      <div className="block-editor" ref={rootRef} style={holdHeight ? { minHeight: holdHeight } : undefined} />
+      {colorPick && <ColorPick x={colorPick.x} y={colorPick.y} onPick={pickColor} />}
+    </>
+  );
 }
 
 const CREPE_KOREAN = {

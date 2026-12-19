@@ -768,6 +768,17 @@ export function Workspace({
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
+  // Ctrl+R / Ctrl+Shift+R / F5 would reload the app window (WebView2): the open tabs and
+  // unsaved changes would be gone. Only the default is stopped: Ctrl+K, R still colours.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const reload = e.key === 'F5' || ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyR');
+      if (reload) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
   // F1: the shortcut list (PRD C-19).
   const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
   useEffect(() => {

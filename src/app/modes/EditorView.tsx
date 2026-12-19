@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, type CSSProperties, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type RefObject, type Ref } from 'react';
 import {
   Annotation,
   EditorSelection,
@@ -11,6 +11,9 @@ import { EditorView as CMView, drawSelection, highlightActiveLine, keymap } from
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, undo } from '@codemirror/commands';
 import type { TextEdit } from '../../core/treeOps/treeOps';
 import { toggleBold } from '../../core/markdown/bold';
+import { applyTextColor, type TextColor } from '../../core/markdown/textColor';
+import { ColorPick } from '../ColorPick';
+import { COLOR_KEYS, colorPickPlace, isColorChordKey, isModifierKey } from '../colorKeys';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data';
@@ -77,6 +80,7 @@ interface EditorViewProps {
  */
 export function EditorView({ initialText, onChange, hidden, active = true, style, handle }: EditorViewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const colorPick = useColorChord(hostRef);
   const viewRef = useRef<CMView | null>(null);
   const onChangeRef = useRef(onChange);
   const pendingChange = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -185,13 +189,16 @@ export function EditorView({ initialText, onChange, hidden, active = true, style
   }, [hidden]);
 
   return (
-    <div
-      className={hidden ? 'editor-host is-hidden' : 'editor-host'}
-      ref={hostRef}
-      style={hidden ? undefined : style}
-      aria-hidden={hidden}
-      data-active={active || undefined}
-    />
+    <>
+      <div
+        className={hidden ? 'editor-host is-hidden' : 'editor-host'}
+        ref={hostRef}
+        style={hidden ? undefined : style}
+        aria-hidden={hidden}
+        data-active={active || undefined}
+      />
+      {colorPick}
+    </>
   );
 }
 
@@ -213,6 +220,7 @@ interface MirrorEditorProps {
  */
 export function MirrorEditor({ source, active = false, initialAnchor, onLeave, handle }: MirrorEditorProps) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const colorPick = useColorChord(hostRef);
   const viewRef = useRef<CMView | null>(null);
   const onLeaveRef = useRef(onLeave);
   useEffect(() => {
@@ -279,7 +287,12 @@ export function MirrorEditor({ source, active = false, initialAnchor, onLeave, h
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source]);
 
-  return <div className="editor-host" ref={hostRef} data-active={active || undefined} />;
+  return (
+    <>
+      <div className="editor-host" ref={hostRef} data-active={active || undefined} />
+      {colorPick}
+    </>
+  );
 }
 
 /** Start of the topmost visible line — where the user is looking. */
@@ -309,6 +322,82 @@ function boldCommand(view: CMView): boolean {
   });
   view.dispatch(state.update(changes, { scrollIntoView: true, userEvent: 'input' }));
   return true;
+}
+
+/** Colour for each selection (null: its colour taken away), as `<span style="color:…">` (PRD P-19). */
+function colorCommand(view: CMView, color: TextColor | null) {
+  const { state } = view;
+  const changes = state.changeByRange((range) => {
+    // Only a span's tags right around the selection matter: a few characters each side.
+    const base = Math.max(0, range.from - 40);
+    const text = state.doc.sliceString(base, Math.min(state.doc.length, range.to + 10));
+    const e = applyTextColor(text, range.from - base, range.to - base, color);
+    return {
+      changes: { from: base + e.from, to: base + e.to, insert: e.insert },
+      range: EditorSelection.range(base + e.selFrom, base + e.selTo),
+    };
+  });
+  view.dispatch(state.update(changes, { scrollIntoView: true, userEvent: 'input' }));
+}
+
+/**
+ * Ctrl+K, then R / G / B (X / 0: no colour) colours the selected text, as in table cells;
+ * the buttons shown meanwhile can be clicked too (PRD P-19). Returns the buttons.
+ */
+function useColorChord(hostRef: RefObject<HTMLDivElement | null>) {
+  const [pick, setPick] = useState<{ x: number; y: number } | null>(null);
+  const chord = useRef(false);
+  const viewOf = () => {
+    const el = hostRef.current?.querySelector<HTMLElement>('.cm-editor');
+    return el ? CMView.findFromDOM(el) : null;
+  };
+  const close = () => {
+    chord.current = false;
+    setPick(null);
+  };
+  const closeRef = useRef(close);
+  const viewOfRef = useRef(viewOf);
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (chord.current && !isModifierKey(e)) {
+        closeRef.current();
+        if (e.code in COLOR_KEYS || e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          const view = viewOfRef.current();
+          if (view && e.code in COLOR_KEYS) colorCommand(view, COLOR_KEYS[e.code]);
+          return;
+        }
+      }
+      if (!isColorChordKey(e)) return;
+      const view = viewOfRef.current();
+      const { from, to } = view?.state.selection.main ?? { from: 0, to: 0 };
+      const start = view?.coordsAtPos(from);
+      const end = view?.coordsAtPos(to);
+      if (!start || !end) return;
+      e.preventDefault();
+      e.stopPropagation();
+      chord.current = true;
+      setPick(colorPickPlace({ top: Math.min(start.top, end.top), right: end.right, bottom: end.bottom }));
+    };
+    const onDown = (e: PointerEvent) => {
+      if (chord.current && !(e.target as Element | null)?.closest?.('.color-pick')) closeRef.current();
+    };
+    host.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onDown, true);
+    return () => {
+      host.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('pointerdown', onDown, true);
+    };
+  }, [hostRef]);
+  const onPick = (color: TextColor | null) => {
+    close();
+    const view = viewOf();
+    if (view) colorCommand(view, color);
+  };
+  return pick ? <ColorPick x={pick.x} y={pick.y} onPick={onPick} /> : null;
 }
 
 /** Everything both kinds of editor share (look, markdown, search, keys) except the undo history. */

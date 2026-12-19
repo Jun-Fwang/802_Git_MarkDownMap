@@ -30,11 +30,13 @@ import { applyBold, toggleBold } from '../../core/markdown/bold';
 import { renderMarkdown } from '../../core/markdown/render';
 import { cellRect, toHtmlTable, toTsv, type CellPos } from '../../core/markdown/tableClipboard';
 import { richCellRuns, runsToMarkdown, type Run } from '../../core/markdown/richCell';
-import { applyTextColor, COLOR_VALUES, colorFromCss, TEXT_COLORS, type TextColor } from '../../core/markdown/textColor';
+import { applyTextColor, COLOR_VALUES, colorFromCss, type TextColor } from '../../core/markdown/textColor';
 import type { FoldState } from '../../core/outline/fold';
 import type { Range } from '../../core/outline/outline';
 import type { TextEdit } from '../../core/treeOps/treeOps';
 import { ImageBaseContext, showLocalImages } from '../localImages';
+import { ColorPick } from '../ColorPick';
+import { COLOR_KEYS, colorPickPlace, isColorChordKey, isModifierKey } from '../colorKeys';
 import { openExternal } from '../platform';
 import { BlockEditor, type BlockEditorHandle } from './BlockEditor';
 import { BlockMenu, type BlockMenuState, type TableOp } from './BlockMenu';
@@ -221,16 +223,6 @@ function colorInCell(el: HTMLElement, rich: boolean, color: TextColor | null) {
   const edit = applyTextColor(value, offsets[0], offsets[1], color);
   setCellText(el, applyBold(value, edit), edit.selFrom, edit.selTo);
 }
-
-/** The colour keys after Ctrl+K (by key position, so they work with the Korean layout too). */
-const COLOR_KEYS: Record<string, TextColor | null> = {
-  KeyR: 'red',
-  KeyG: 'green',
-  KeyB: 'blue',
-  KeyX: null,
-  Digit0: null,
-};
-const COLOR_LABELS: Record<TextColor, string> = { red: '빨강', green: '초록', blue: '파랑' };
 
 /**
  * Whether the caret is on the cell's first (`up`) or last line, counting lines that
@@ -592,7 +584,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     const rows = table?.rows.length ?? 1;
     const cols = c.el.parentElement ? (c.el.parentElement as HTMLTableRowElement).cells.length : 1;
     let next: NextCell | undefined;
-    if (colorChord.current && !['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) {
+    if (colorChord.current && !isModifierKey(e)) {
       // The key after Ctrl+K: R / G / B colour the selection, X / 0 take its colour away.
       closeColorPick();
       if (e.code in COLOR_KEYS || e.key === 'Escape') {
@@ -640,7 +632,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
       else insertCellText(c.el, '\n');
       return;
     }
-    if (mod && !e.shiftKey && !e.altKey && (e.code === 'KeyK' || e.key.toLowerCase() === 'k')) {
+    if (isColorChordKey(e)) {
       e.preventDefault();
       e.stopPropagation();
       openColorPick(c.el);
@@ -689,8 +681,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     if (!rect || (!rect.width && !rect.height)) rect = offsets ? caretRect(el, offsets[1]) : null;
     rect ??= el.getBoundingClientRect();
     colorChord.current = true;
-    const above = rect.top - 36;
-    setColorPick({ x: rect.right + 4, y: above >= 4 ? above : rect.bottom + 6 });
+    setColorPick(colorPickPlace(rect));
   };
   const closeColorPick = () => {
     colorChord.current = false;
@@ -1215,29 +1206,8 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
         )}
       </article>
       {colorPick && (
-        <div
-          className="color-pick"
-          role="toolbar"
-          aria-label="글자 색"
-          style={{ left: colorPick.x, top: colorPick.y }}
-          // The cell keeps the focus (a blur would end its edit).
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          {TEXT_COLORS.map((color) => (
-            <button
-              key={color}
-              type="button"
-              className={`color-pick-${color}`}
-              title={`${COLOR_LABELS[color]} (${color[0].toUpperCase()})`}
-              onClick={() => pickColor(color)}
-            >
-              {color[0].toUpperCase()}
-            </button>
-          ))}
-          <button type="button" className="color-pick-clear" title="색 지우기 (X)" onClick={() => pickColor(null)}>
-            ✕
-          </button>
-        </div>
+        // The cell keeps the focus (a blur would end its edit).
+        <ColorPick x={colorPick.x} y={colorPick.y} onPick={pickColor} />
       )}
       {menu && (
         <BlockMenu
