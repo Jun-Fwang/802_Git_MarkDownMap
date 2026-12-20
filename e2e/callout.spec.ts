@@ -11,13 +11,13 @@ async function openDoc(page: Page, text: string) {
   await page.keyboard.press('Control+n');
   await page.locator(EDITOR).click();
   await page.keyboard.insertText(text);
-  await page.keyboard.press('Control+2');
+  await page.keyboard.press('Control+1');
 }
 
 async function source(page: Page) {
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('Control+3');
   const text = await sourceText(page);
-  await page.keyboard.press('Control+2');
+  await page.keyboard.press('Control+1');
   return text;
 }
 
@@ -64,10 +64,10 @@ test('selected blocks are grouped into one callout from the right-click menu, an
   expect(await source(page)).toContain('## 할 일\n\n> [!note]\n> 첫 문단\n>\n> - 하나\n> - 둘\n\n마지막 문단');
 
   // The mind map still shows the section; the callout is its content.
-  await page.keyboard.press('Control+3');
+  await page.keyboard.press('Control+2');
   await waitForNode(page, '할 일');
   await expect(node(page, '하나')).toHaveCount(0);
-  await page.keyboard.press('Control+2');
+  await page.keyboard.press('Control+1');
 
   await callout(page).click({ button: 'right' });
   await blockMenu(page).getByRole('menuitem', { name: '콜아웃 해제' }).click();

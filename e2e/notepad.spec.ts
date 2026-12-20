@@ -85,11 +85,11 @@ test('편집 menu: undo and redo work in every mode, find opens in the editor', 
   await page.goto('/');
   await page.locator(EDITOR).click();
   await page.keyboard.type('하나');
-  await page.keyboard.press('Control+2');
+  await page.keyboard.press('Control+1');
 
   await menu(page, '편집').click();
   await command(page, '실행 취소').click();
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('Control+3');
   expect(await sourceText(page)).toBe('');
   await menu(page, '편집').click();
   await command(page, '다시 실행').click();

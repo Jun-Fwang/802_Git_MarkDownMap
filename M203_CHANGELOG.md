@@ -4,6 +4,11 @@
 
 ---
 
+## [2026-12-20] 모드 순서 Preview · MindMap · Editor (M206 36번, PRD C-2)
+
+### Changed
+- 모드 버튼 순서와 단축키: `Ctrl+1` Preview, `Ctrl+2` MindMap, `Ctrl+3` Editor(전에는 Editor·Preview·MindMap). `Ctrl+Shift+V`도 이 순서로 돈다. 단축키 보기·README 고침, E2E 단축키 바꿈.
+
 ## [2026-12-20] v0.1.17 릴리스
 
 ### Added

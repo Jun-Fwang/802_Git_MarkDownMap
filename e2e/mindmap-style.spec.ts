@@ -23,7 +23,7 @@ test('right-click a node → palette writes the style comment; Ctrl+Z undoes it'
   // The node is drawn bold, and the label is unchanged.
   await expect(node(page, '마인드맵')).toHaveClass(/bold/);
 
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('Control+3');
   expect(await sourceText(page)).toBe(
     '# 아이디어\n\n## 마인드맵 <!-- mm:{"bg":"#aecbfa","bold":true,"shape":"pill"} -->\n### 노드 미리보기\n',
   );

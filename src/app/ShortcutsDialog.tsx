@@ -19,7 +19,7 @@ const GROUPS: Group[] = [
   {
     title: '보기',
     keys: [
-      ['Ctrl+1 · Ctrl+2 · Ctrl+3', 'Editor · Preview · MindMap'],
+      ['Ctrl+1 · Ctrl+2 · Ctrl+3', 'Preview · MindMap · Editor'],
       ['Ctrl+Shift+V', '다음 모드'],
       ['Ctrl+E', '탐색기 보이기 · 숨기기'],
       ['Ctrl++ · Ctrl+휠 위', '화면 확대'],

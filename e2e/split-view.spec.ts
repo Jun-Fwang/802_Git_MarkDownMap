@@ -55,8 +55,8 @@ test('the split button shows the same file on the right; typing on one side show
 
 test('each side has its own mode; the toolbar and shortcuts follow the side worked in', async ({ page }) => {
   await splitPrd(page);
-  // The right side is focused after splitting: Ctrl+3 turns only it into a mind map.
-  await page.keyboard.press('Control+3');
+  // The right side is focused after splitting: Ctrl+2 turns only it into a mind map.
+  await page.keyboard.press('Control+2');
   await expect(right(page).locator('.mindmap')).toBeVisible();
   await expect(modeTab(page)).toHaveText('MindMap');
   await expect.poll(async () => (await visibleEditors(page)).length).toBe(1);

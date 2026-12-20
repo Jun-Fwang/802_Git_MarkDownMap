@@ -8,7 +8,7 @@ import { EDITOR, openDemoFile, sourceText } from './helpers';
 
 const DOC = '# 제목\n\n사과 <span style="color:red">빨강</span> 배<br>둘째 줄\n\n끝 문단\n';
 
-async function openDoc(page: Page, mode: 'Control+1' | 'Control+2') {
+async function openDoc(page: Page, mode: 'Control+3' | 'Control+1') {
   await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
   await page.keyboard.press('Control+n');
   await page.locator(EDITOR).click();
@@ -29,7 +29,7 @@ async function editParagraph(page: Page, text: string) {
 }
 
 test('the section editor shows colours and <br> as they look and keeps them', async ({ page }) => {
-  await openDoc(page, 'Control+2');
+  await openDoc(page, 'Control+1');
   await expect(page.locator('.preview-block p span[style*="color"]')).toHaveText('빨강');
   await editParagraph(page, '사과');
   await expect(editor(page).locator('span[data-text-color="red"]')).toHaveText('빨강');
@@ -45,7 +45,7 @@ test('the section editor shows colours and <br> as they look and keeps them', as
 });
 
 test('Ctrl+K then R / G / B and Shift+Enter work in the section editor', async ({ page }) => {
-  await openDoc(page, 'Control+2');
+  await openDoc(page, 'Control+1');
   await editParagraph(page, '끝 문단');
   await page.keyboard.press('End');
   await page.keyboard.press('Shift+ArrowLeft');
@@ -74,7 +74,7 @@ test('Ctrl+K then R / G / B and Shift+Enter work in the section editor', async (
 });
 
 test('Ctrl+K then R / G / B / X colours the selection in the Editor', async ({ page }) => {
-  await openDoc(page, 'Control+1');
+  await openDoc(page, 'Control+3');
   await page.keyboard.press('Control+End');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('End');
@@ -93,7 +93,7 @@ test('Ctrl+K then R / G / B / X colours the selection in the Editor', async ({ p
 });
 
 test('Ctrl+R and F5 do not reload the window', async ({ page }) => {
-  await openDoc(page, 'Control+1');
+  await openDoc(page, 'Control+3');
   await page.evaluate(() => ((window as unknown as { stay: number }).stay = 1));
   await page.keyboard.press('Control+r');
   await page.keyboard.press('F5');
@@ -103,7 +103,7 @@ test('Ctrl+R and F5 do not reload the window', async ({ page }) => {
 });
 
 test('Ctrl+Enter is a line break too in the section editor', async ({ page }) => {
-  await openDoc(page, 'Control+2');
+  await openDoc(page, 'Control+1');
   await editParagraph(page, '끝 문단');
   await page.keyboard.press('End');
   await page.keyboard.press('Control+Enter');
@@ -114,7 +114,7 @@ test('Ctrl+Enter is a line break too in the section editor', async ({ page }) =>
 });
 
 test("the window's own right-click menu is not shown on the page, but is in text boxes", async ({ page }) => {
-  await openDoc(page, 'Control+2');
+  await openDoc(page, 'Control+1');
   const prevented = (selector: string) =>
     page
       .locator(selector)
@@ -126,6 +126,6 @@ test("the window's own right-click menu is not shown on the page, but is in text
       });
   expect(await prevented('.preview-scroll')).toBe(true);
   expect(await prevented('.tab-bar, [role="tablist"]')).toBe(true);
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('Control+3');
   expect(await prevented(EDITOR)).toBe(false);
 });

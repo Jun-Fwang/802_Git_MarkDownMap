@@ -14,7 +14,7 @@ async function openDoc(page: Page) {
   await page.keyboard.press('Control+n');
   await page.locator(EDITOR).click();
   await page.keyboard.insertText(DOC);
-  await page.keyboard.press('Control+2');
+  await page.keyboard.press('Control+1');
   await expect(page.locator('[data-table] table')).toHaveCount(1);
 }
 
@@ -422,6 +422,6 @@ test('보기 > 문서 너비 sets the width of the document column', async ({ pa
   await page.getByRole('menuitemcheckbox', { name: '문서 너비: 전체' }).click();
   expect(await maxWidth()).toBe('none');
   // The Editor uses the same width.
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('Control+3');
   expect(await page.locator(EDITOR).evaluate((el) => getComputedStyle(el).maxWidth)).toBe('none');
 });

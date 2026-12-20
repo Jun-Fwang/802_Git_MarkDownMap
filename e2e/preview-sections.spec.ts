@@ -31,13 +31,13 @@ async function openDoc(page: Page, text = DOC) {
   await page.keyboard.press('Control+n');
   await page.locator(EDITOR).click();
   await page.keyboard.insertText(text);
-  await page.keyboard.press('Control+2');
+  await page.keyboard.press('Control+1');
 }
 
 async function source(page: Page) {
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('Control+3');
   const text = await sourceText(page);
-  await page.keyboard.press('Control+2');
+  await page.keyboard.press('Control+1');
   return text;
 }
 
@@ -153,7 +153,7 @@ test('a long document is edited in large parts split at its top-level headings',
   // Only the clicked paragraph changed; everything else, in this part and the others, is as written.
   const before = md.split('\n');
   // The editor draws only the lines on screen: copy the whole text instead of reading lines.
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('Control+3');
   await page.locator(EDITOR).click();
   await page.keyboard.press('Control+a');
   await page.keyboard.press('Control+c');

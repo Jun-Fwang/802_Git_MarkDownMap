@@ -15,7 +15,7 @@ async function openDoc(page: Page) {
   await page.keyboard.press('Control+n');
   await page.locator(EDITOR).click();
   await page.keyboard.insertText(DOC);
-  await page.keyboard.press('Control+2');
+  await page.keyboard.press('Control+1');
   await expect(page.locator('.preview-sub')).toHaveCount(5);
 }
 
@@ -51,7 +51,7 @@ test('one click edits a block, with the caret where it was clicked', async ({ pa
   await page.keyboard.type('X');
   await page.keyboard.press('Escape');
   await expect(editor(page)).toHaveCount(0);
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('Control+3');
   expect(await sourceText(page)).toContain('앞부분 **굵게** X뒷부분');
 });
 
@@ -107,11 +107,11 @@ test('"/ " at the start of a written line changes that line\'s format', async ({
   await expect(editor(page).locator('h2', { hasText: '앞부분' })).toHaveCount(1);
   // Esc in the menu closes only the menu; here it closes the editor.
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('Control+3');
   expect(await sourceText(page)).toContain('## 앞부분 **굵게** 뒷부분');
 
   // A list item, chosen with the mouse.
-  await page.keyboard.press('Control+2');
+  await page.keyboard.press('Control+1');
   await page.locator('.preview-sub', { hasText: '인용' }).click();
   await ready(page);
   await page.keyboard.press('Home');
@@ -119,7 +119,7 @@ test('"/ " at the start of a written line changes that line\'s format', async ({
   await page.keyboard.type('/ ');
   await page.getByRole('option', { name: '체크리스트' }).click();
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('Control+3');
   expect(await sourceText(page)).toMatch(/^[-*] \[ \] 인용$/m);
 });
 
@@ -152,7 +152,7 @@ test('the preview shows no outlines, reading or editing (M206 item 7)', async ({
   expect(await frame('.preview-block.editing')).toEqual({ border: 'rgba(0, 0, 0, 0)', shadow: 'none' });
 });
 
-test('Ctrl+Shift+V cycles Editor → Preview → MindMap → Editor', async ({ page }) => {
+test('Ctrl+Shift+V cycles Editor → Preview → MindMap → Editor (wrapping round)', async ({ page }) => {
   await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
   const active = page.locator('.mode-switch [aria-selected="true"]');
   await expect(active).toHaveText('Editor');
@@ -219,7 +219,7 @@ test('Ctrl+B makes text bold while editing in the preview; Ctrl+E toggles the ex
   await expect(editor(page).locator('strong', { hasText: '뒷부분' })).toHaveCount(1);
   await expect(workspace).not.toHaveClass(/explorer-hidden/);
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Control+1');
+  await page.keyboard.press('Control+3');
   expect(await sourceText(page)).toContain('**뒷부분**');
 
   // Ctrl+B no longer touches the explorer; Ctrl+E does.
