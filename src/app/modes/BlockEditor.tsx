@@ -47,7 +47,7 @@ interface BlockEditorProps {
 /**
  * WYSIWYG editor (Milkdown Crepe) for one preview block (PRD P-2 ~ P-6):
  * `/` slash menu, markdown shortcuts while typing, floating format toolbar. As in table
- * cells: Ctrl+K → R / G / B text colour, Ctrl+Enter line break (P-19, P-21).
+ * cells: Ctrl+K → R / G / B text colour, Shift+Enter (or Ctrl+Enter) line break (P-19, P-22).
  */
 export function BlockEditor({
   source,
@@ -218,7 +218,9 @@ export function BlockEditor({
         return;
       }
       if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+      // Shift+Enter (as in table cells) or Ctrl+Enter: a line break; `<br>` in a table cell.
+      const mod = e.ctrlKey || e.metaKey;
+      if (e.key === 'Enter' && mod !== e.shiftKey && !e.altKey) {
         const view = editorView();
         if (view && insertLineBreak(view)) {
           e.preventDefault();

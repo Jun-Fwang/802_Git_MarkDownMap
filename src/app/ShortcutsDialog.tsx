@@ -43,7 +43,7 @@ const GROUPS: Group[] = [
     keys: [
       ['클릭', '그 구역을 바로 편집'],
       ['Esc', '편집 끝내기'],
-      ['Ctrl+Enter', '줄바꿈 (같은 문단 안)'],
+      ['Shift+Enter · Ctrl+Enter', '줄바꿈 (같은 문단 안)'],
       ['빈 줄에서 /', '블록 종류 메뉴'],
       ['줄 맨 앞 / + 띄어쓰기', '그 줄 형식 바꾸기'],
     ],
@@ -52,9 +52,9 @@ const GROUPS: Group[] = [
     title: 'Preview 표 셀',
     keys: [
       ['Tab · Shift+Tab', '다음 · 이전 셀'],
-      ['Enter · Shift+Enter', '아래 · 위 셀'],
+      ['Enter · Ctrl+Enter', '아래 · 위 셀'],
       ['방향키', '이웃 셀 (↑↓는 셀 안 줄 먼저, ←→는 글 처음·끝에서)'],
-      ['Ctrl+Enter', '셀 안 줄바꿈'],
+      ['Shift+Enter', '셀 안 줄바꿈'],
       ['Ctrl+K → R · G · B · X', '글자 색 빨강 · 초록 · 파랑 · 지우기'],
       ['셀 끌기 · Shift+클릭', '여러 칸 선택'],
       ['Ctrl+C (여러 칸 선택 중)', '엑셀에 붙여넣을 수 있게 복사'],

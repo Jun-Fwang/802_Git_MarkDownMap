@@ -89,7 +89,7 @@ export function colorSelection(view: EditorView, color: TextColor | null) {
 }
 
 /**
- * Ctrl+Enter: a line break in the same paragraph. In a table cell it is written as `<br>`
+ * Shift+Enter / Ctrl+Enter: a line break in the same paragraph. In a table cell it is written as `<br>`
  * (a `\` line end would break the table); elsewhere as markdown's own line break.
  * False in a code block (Enter there already starts a line).
  */

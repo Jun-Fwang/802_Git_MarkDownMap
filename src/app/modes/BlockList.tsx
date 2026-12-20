@@ -624,8 +624,9 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
       if (cellValue(c) === c.shown) finishCellEdit(false);
       return;
     }
-    if (e.key === 'Enter' && mod) {
-      // Ctrl+Enter: a line break inside the cell, stored as `<br>` (a table row is one line).
+    if (e.key === 'Enter' && e.shiftKey && !mod && !e.altKey) {
+      // Shift+Enter: a line break inside the cell, stored as `<br>` (a table row is one line),
+      // the same key as outside tables (M206 34번).
       e.preventDefault();
       e.stopPropagation();
       if (c.rich) document.execCommand('insertLineBreak');
@@ -649,7 +650,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
       const i = c.row * cols + c.col + step;
       if (i >= 0 && i < rows * cols) next = { row: Math.floor(i / cols), col: i % cols };
     } else if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const up = e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey);
+      const up = e.key === 'ArrowUp' || (e.key === 'Enter' && mod);
       if (e.key !== 'Enter') {
         // ↑ / ↓ move between the cell's own lines first; from its first / last line, to the next cell.
         if (e.shiftKey || e.altKey || mod || !onEdgeLine(c.el, up)) return;

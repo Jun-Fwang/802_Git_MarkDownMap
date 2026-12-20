@@ -93,7 +93,7 @@ test("dragging a column's edge sets its width, kept outside the file", async ({ 
   expect(Math.round((await first.boundingBox())!.width)).toBe(Math.round(width));
 });
 
-test('Ctrl+Enter breaks a line in a cell, stored as <br>; ↑/↓ go through its lines first', async ({ page }) => {
+test('Shift+Enter breaks a line in a cell, stored as <br>; ↑/↓ go through its lines first', async ({ page }) => {
   await openDoc(page);
   await cell(page, 2, 0).click(); // 배
   // The cell being edited has a blue border, in the same font as the others.
@@ -103,9 +103,9 @@ test('Ctrl+Enter breaks a line in a cell, stored as <br>; ↑/↓ go through its
     return { outline: s.outlineStyle, font: s.fontFamily === other.fontFamily && s.fontSize === other.fontSize };
   });
   expect(look).toEqual({ outline: 'solid', font: true });
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('Shift+Enter');
   await page.keyboard.type('둘째');
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('Shift+Enter');
   await page.keyboard.type('셋째');
   // ↑ moves inside the cell (still editing it) until its first line, then to the cell above.
   await page.keyboard.press('ArrowUp');
@@ -232,7 +232,7 @@ test('a cell edited as it looks writes back bold, colour and lines as markdown',
   await page.keyboard.press('End');
   await page.keyboard.press('Control+b');
   await page.keyboard.type(' 즙');
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('Shift+Enter');
   await page.keyboard.type('둘째');
   await page.keyboard.press('Shift+Home');
   await page.keyboard.press('Control+k');
@@ -347,10 +347,10 @@ test('Ctrl+B makes the selected text of a cell bold', async ({ page }) => {
   await expect(page.locator('.workspace')).not.toHaveClass(/explorer-hidden/);
 });
 
-test('arrow keys and Shift+Enter move between cells', async ({ page }) => {
+test('arrow keys and Ctrl+Enter move between cells', async ({ page }) => {
   await openDoc(page);
   await cell(page, 2, 0).click(); // 배, caret at the end
-  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.press('Control+Enter');
   await expect(cell(page, 1, 0)).toHaveClass(/cell-editing/);
   await page.keyboard.press('ArrowUp');
   await expect(cell(page, 0, 0)).toHaveClass(/cell-editing/);

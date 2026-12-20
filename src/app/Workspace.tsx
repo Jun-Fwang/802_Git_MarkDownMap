@@ -779,6 +779,19 @@ export function Workspace({
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
+  // The window's own right-click menu (WebView2) also has 새로 고침 and 뒤로: not shown on
+  // the page. Kept where it has cut / copy / paste: text boxes, editors, selected text.
+  // Bubble phase: menus of the app's own (explorer, Preview, map) have already run.
+  useEffect(() => {
+    const onMenu = (e: MouseEvent) => {
+      if (e.defaultPrevented || isTextInput(e.target)) return;
+      if (window.getSelection()?.isCollapsed === false) return;
+      e.preventDefault();
+    };
+    window.addEventListener('contextmenu', onMenu);
+    return () => window.removeEventListener('contextmenu', onMenu);
+  }, []);
+
   // F1: the shortcut list (PRD C-19).
   const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
   useEffect(() => {
