@@ -483,3 +483,57 @@ test('in the section editor a table looks as in the Preview and keeps its unchan
   expect(await sourceText(page)).toBe(doc.replace('| 배 |', '| 배나무 |'));
   expect(errors).toEqual([]);
 });
+
+test('a click on the heading while a cell is edited: no blank frame, the table stays as it was', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
+  await page.locator(EDITOR).click();
+  await page.keyboard.press('Control+a');
+  const long = 'In addition to the referred standard, please refer to the following standards:<br>BS7608:2014+A1:2015';
+  const row = (n: number) =>
+    `| ${n} | REDE305492 (구조해석보고서) | Finite element analysis report | R.S. | P. 5 / 1 | ${long} | <span style="color:green">확인 필요</span><br><br>**[회신]**<br>- BS 7608 | APPROVED WITH COMMENTS |`;
+  const doc = `# Engineer’s Comments\n\n| Item | Document No | Document Title | Dept / Initials | Page / Section | COMMENTS | RESPONSE | FINAL STATUS |\n|---:|---|---|---|---|---|---|---|\n${row(1)}\n${row(2)}\n`;
+  await page.keyboard.insertText(doc);
+  await page.keyboard.press('Control+1');
+  const cells = (scope: string) =>
+    page.locator(`${scope} table :is(th, td)`).evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return [r.left, r.top, r.width, r.height].map(Math.round).join(',');
+      }),
+    );
+  await cell(page, 1, 4).click();
+  await page.keyboard.type('추가');
+  // Every frame from the click on: the heading and the table where they were.
+  await page.evaluate(() => {
+    const frames: string[] = ((window as unknown as { frames_: string[] }).frames_ = []);
+    const end = performance.now() + 1000;
+    const tick = () => {
+      const h1 = document.querySelector('.preview-scroll h1')?.getBoundingClientRect();
+      const table = [...document.querySelectorAll('.preview-scroll table')].find((t) => t.getClientRects().length);
+      const r = table?.getBoundingClientRect();
+      frames.push(`${Math.round(h1?.top ?? -1)} ${r ? [r.top, r.width, r.height].map(Math.round).join(',') : 'none'}`);
+      if (performance.now() < end) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  const before = await page.evaluate(() => {
+    const h1 = document.querySelector('.preview-scroll h1')!.getBoundingClientRect();
+    const r = document.querySelector('.preview-scroll table')!.getBoundingClientRect();
+    return `${Math.round(h1.top)} ${[r.top, r.width, r.height].map(Math.round).join(',')}`;
+  });
+  await page.locator('.preview-scroll h1').click();
+  await expect(page.locator('.block-editor[data-ready]')).toHaveCount(1);
+  await page.waitForTimeout(1100);
+  const frames = await page.evaluate(() => (window as unknown as { frames_: string[] }).frames_);
+  expect(new Set(frames)).toEqual(new Set([before]));
+  // In the editor the table is laid out as in the Preview (long words break, text centred).
+  const edited = await cells('.block-editor');
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.block-editor')).toHaveCount(0);
+  expect(edited).toEqual(await cells('.preview-scroll [data-table]'));
+  expect(await sourceText(page)).toBe(doc.replace('| P. 5 / 1 |', '| P. 5 / 1추가 |'));
+  expect(errors).toEqual([]);
+});

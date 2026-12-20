@@ -32,6 +32,11 @@ interface BlockEditorProps {
   caret?: { x: number; y: number };
   /** Height of what was clicked: kept until the editor is ready, so the page does not jump. */
   holdHeight?: number;
+  /**
+   * The Preview's html of what was clicked: shown in its place until the editor is ready,
+   * so the page does not go blank (or move) while the editor starts.
+   */
+  placeholder?: string;
   /** Called exactly once when editing ends: what the editor produced at the start and at the end. */
   onCommit: (initial: string, final: string) => void;
   /** The user asked to stop editing (Esc, click outside). */
@@ -58,6 +63,7 @@ export function BlockEditor({
   source,
   caret,
   holdHeight,
+  placeholder,
   onCommit,
   onRequestClose,
   onMakeCallout,
@@ -65,6 +71,7 @@ export function BlockEditor({
   tableWidths,
 }: BlockEditorProps) {
   const scope = useId();
+  const [ready, setReady] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const crepeRef = useRef<Crepe | null>(null);
   const initialRef = useRef<string | null>(null);
@@ -173,6 +180,7 @@ export function BlockEditor({
             // Caret placed: typing goes where the user clicked (tests wait for this).
             root?.style.removeProperty('min-height');
             root?.setAttribute('data-ready', '');
+            setReady(true);
           });
         requestAnimationFrame(() => requestAnimationFrame(place));
       });
@@ -278,8 +286,11 @@ export function BlockEditor({
 
   return (
     <>
+      {placeholder !== undefined && !ready && (
+        <div className="block-editor-placeholder" aria-hidden inert dangerouslySetInnerHTML={{ __html: placeholder }} />
+      )}
       <div
-        className="block-editor"
+        className={placeholder !== undefined && !ready ? 'block-editor starting' : 'block-editor'}
         data-editor-id={scope}
         ref={rootRef}
         style={holdHeight ? { minHeight: holdHeight } : undefined}

@@ -307,6 +307,8 @@ interface Editing {
   caret?: { x: number; y: number };
   /** Height of what was clicked (kept while the editor starts). */
   height?: number;
+  /** The Preview's html of what was clicked (shown while the editor starts). */
+  snapshot?: string;
 }
 
 const NOTHING_HIDDEN: ReadonlySet<number> = new Set();
@@ -978,8 +980,19 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     const found: { from: number; to: number } | undefined =
       start.kind === 'section' ? sections.find((s) => s.from === from) : blocks.find((b) => b.from === from);
     if (!found || found.from < 0) return;
+    const shown =
+      start.kind === 'section'
+        ? articleRef.current?.querySelector(`[data-section][data-section-from="${found.from}"]:not(.editing)`)
+        : null;
     // Relative to what was clicked, so the caret lands right even if the page moved meanwhile.
-    setEditing({ kind: start.kind, from: found.from, to: found.to, caret: start.rel, height: start.height });
+    setEditing({
+      kind: start.kind,
+      from: found.from,
+      to: found.to,
+      caret: start.rel,
+      height: start.height,
+      snapshot: shown?.innerHTML,
+    });
   };
 
   // Callouts: right-click menu and the 🎨 button (PRD P-14).
@@ -1151,6 +1164,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
             source={text.slice(s.from, s.to)}
             caret={editing.caret}
             holdHeight={editing.height}
+            placeholder={editing.snapshot}
             onCommit={save}
             onRequestClose={() => setEditing(null)}
             onMakeCallout={(initial, current, index) => makeCallout(save, initial, current, index)}

@@ -942,6 +942,30 @@ kbd {
   padding: 0;
 }
 
+/* While the section's editor starts, the Preview's html stays in its place (no blank frame)
+   and the editor is built, unseen, on top of it at the same place. */
+.preview-block.editing:has(> .block-editor.starting) {
+  position: relative;
+}
+
+.block-editor.starting {
+  position: absolute;
+  inset: 0 0 auto;
+  opacity: 0;
+}
+
+.block-editor-placeholder {
+  padding: 4px 10px;
+}
+
+.block-editor-placeholder > .preview-sub:first-child > :first-child {
+  margin-top: 0;
+}
+
+.block-editor-placeholder > .preview-sub:last-child > :last-child {
+  margin-bottom: 0;
+}
+
 /* Folding headings (PRD P-13): ▸/▾ in the margin left of the heading. */
 .preview-sub.foldable {
   position: relative;
@@ -1403,6 +1427,10 @@ kbd {
   border-color: var(--border);
   font-size: 1em;
   line-height: 1.7;
+  /* Laid out as in the Preview: a long word may break, so a wide table fits the page as
+     it does there, and the text sits in the middle of its row. */
+  overflow-wrap: anywhere;
+  vertical-align: middle;
 }
 
 /* A cell's paragraph: no gap below it, so rows are as tall as in the Preview. */
