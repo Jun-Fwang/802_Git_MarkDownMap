@@ -2,6 +2,7 @@ import type { TextEdit } from '../treeOps/treeOps';
 import { blockEdit, type RenderedBlock } from './blocks';
 import { wrapInCallout } from './callout';
 import { parseMarkdown } from './parse';
+import { mergeTableEdit } from './table';
 
 /**
  * Editable sections of the Preview (PRD P-15, M206 items 1 and 7): a document up to
@@ -172,6 +173,21 @@ export function sectionEdit(source: string, from: number, to: number, initial: s
       } else if (lcs[i + 1][j] >= lcs[i][j + 1]) i++;
       else j++;
     }
+    // A changed block in the place of a changed one (same count between two kept blocks):
+    // a table there keeps the lines of its rows that did not change.
+    const pair = new Array<number>(m).fill(-1);
+    for (let j = 0; j < m;) {
+      if (keep[j] >= 0) {
+        j++;
+        continue;
+      }
+      let k = j;
+      while (k < m && keep[k] < 0) k++;
+      const lo = j > 0 ? keep[j - 1] + 1 : 0;
+      const hi = k < m ? keep[k] : n;
+      if (hi - lo === k - j) for (let t = 0; t < k - j; t++) pair[j + t] = lo + t;
+      j = k;
+    }
     let out = '';
     for (let j = 0; j < m; j++) {
       const i = keep[j];
@@ -181,7 +197,9 @@ export function sectionEdit(source: string, from: number, to: number, initial: s
         if (i >= 0 && prev === i - 1) out += original.slice(orig[prev].to, orig[i].from);
         else out += final.slice(next[j - 1].to, next[j].from).includes('\n\n') ? '\n\n' : '\n';
       }
-      out += i >= 0 ? orig[i].text : next[j].text;
+      const p = pair[j];
+      out +=
+        i >= 0 ? orig[i].text : (p >= 0 && mergeTableEdit(orig[p].text, init[p].text, next[j].text)) || next[j].text;
     }
     merged = out;
   }

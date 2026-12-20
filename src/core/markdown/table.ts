@@ -163,3 +163,55 @@ export function deleteTableColumn(source: string, col: number): string | null {
   if (!t || t.columns < 2 || col < 0 || col >= t.columns) return null;
   return changeColumns(t, (cells) => cells.splice(col, 1));
 }
+
+/** A delimiter cell's alignment, the way two writings of the same line compare equal. */
+const alignment = (cell: string) => (cell.startsWith(':') ? 'l' : '') + (cell.endsWith(':') ? 'r' : '');
+const ALIGNED: Record<string, string> = { '': '---', l: ':---', r: '---:', lr: ':---:' };
+
+/**
+ * A table edited by the section editor (PRD P-9): the editor writes the whole table again,
+ * padded to its widest cells. `initial` is its writing of `original` before the edit, `final`
+ * after it. Rows equal in `initial` and `final` (matched in order) keep their line from
+ * `original`; the others are written plainly (`| a | b |`). Null when `original` and
+ * `initial` do not have the same rows (they cannot be matched line by line).
+ */
+export function mergeTableEdit(original: string, initial: string, final: string): string | null {
+  const o = parseTable(original);
+  const a = parseTable(initial);
+  const b = parseTable(final);
+  if (!o || !a || !b || o.lines.length !== a.lines.length) return null;
+  const key = (line: string, i: number) => {
+    const cells = parseRow(line).cells;
+    return (i === 1 ? cells.map(alignment) : cells).join('\u0000');
+  };
+  const ka = a.lines.map(key);
+  const kb = b.lines.map(key);
+  const n = ka.length;
+  const m = kb.length;
+  const lcs = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--)
+      lcs[i][j] =
+        ka[i] === kb[j] && (i === 1) === (j === 1) ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+  const keep = new Array<number>(m).fill(-1);
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (ka[i] === kb[j] && (i === 1) === (j === 1)) {
+      keep[j] = i;
+      i++;
+      j++;
+    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) i++;
+    else j++;
+  }
+  const style = parseRow(o.lines[0]);
+  const lines = b.lines.map((line, j) => {
+    if (keep[j] >= 0) return o.lines[keep[j]];
+    const cells = parseRow(line).cells;
+    return formatRow({
+      indent: style.indent,
+      lead: style.lead,
+      trail: style.trail,
+      cells: j === 1 ? cells.map((c) => ALIGNED[alignment(c)]) : cells,
+    });
+  });
+  return lines.join(o.eol) + o.end;
+}

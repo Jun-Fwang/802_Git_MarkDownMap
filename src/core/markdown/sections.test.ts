@@ -99,6 +99,14 @@ describe('sectionEdit', () => {
     expect(sectionEdit(DOC, from, to, initial, initial)).toBeNull();
   });
 
+  it('a table edited in the editor keeps the lines of its unchanged rows', () => {
+    const doc = '# 표\n\n문단\n\n| 이름 | 값 |\n| --- | ---: |\n| 사과 | 1 |\n| 배 | 2 |\n';
+    const init = '# 표\n\n문단\n\n| 이름 |  값 |\n| -- | --: |\n| 사과 |   1 |\n| 배  |   2 |\n';
+    const final = '# 표\n\n문단\n\n| 이름  |  값 |\n| --- | --: |\n| 사과  |   1 |\n| 배나무 |   2 |\n';
+    const out = apply(doc, sectionEdit(doc, 0, doc.length - 1, init, final));
+    expect(out).toBe(doc.replace('| 배 |', '| 배나무 |'));
+  });
+
   it('deleting several blocks and pasting headings and lists over them', () => {
     const final = '## 기능\n\n### 새 제목\n\n- 가\n- 나\n\n### 에디터\n\n- 편집\n- 저장\n';
     const out = apply(DOC, sectionEdit(DOC, from, to, initial, final));

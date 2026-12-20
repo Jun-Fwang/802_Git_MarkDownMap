@@ -1,7 +1,7 @@
-import { useContext, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useContext, useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Crepe } from '@milkdown/crepe';
-import { editorViewCtx, remarkStringifyOptionsCtx } from '@milkdown/kit/core';
-import { Selection, TextSelection } from '@milkdown/kit/prose/state';
+import { editorViewCtx, editorViewOptionsCtx, remarkStringifyOptionsCtx } from '@milkdown/kit/core';
+import { NodeSelection, Selection, TextSelection, type Transaction } from '@milkdown/kit/prose/state';
 import type { EditorView } from '@milkdown/kit/prose/view';
 import { imageSchema } from '@milkdown/kit/preset/commonmark';
 import { $prose, $view } from '@milkdown/kit/utils';
@@ -42,6 +42,11 @@ interface BlockEditorProps {
    */
   onMakeCallout?: (initial: string, current: string, blockIndex: number) => void;
   handle: Ref<BlockEditorHandle>;
+  /**
+   * Column widths set in the Preview (P-18) of the source's top-level tables, in order
+   * (null: none set): the editor shows them the same width.
+   */
+  tableWidths?: (number[] | null)[];
 }
 
 /**
@@ -57,7 +62,9 @@ export function BlockEditor({
   onRequestClose,
   onMakeCallout,
   handle,
+  tableWidths,
 }: BlockEditorProps) {
+  const scope = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const crepeRef = useRef<Crepe | null>(null);
   const initialRef = useRef<string | null>(null);
@@ -113,9 +120,21 @@ export function BlockEditor({
         featureConfigs: CREPE_KOREAN,
       });
       // Keep the document's own bullet/emphasis characters when this block is re-serialized.
-      crepe.editor.config((ctx) =>
-        ctx.update(remarkStringifyOptionsCtx, (prev) => ({ ...prev, ...detectStyle(source) })),
-      );
+      crepe.editor.config((ctx) => {
+        ctx.update(remarkStringifyOptionsCtx, (prev) => ({ ...prev, ...detectStyle(source) }));
+        // A click in a table cell: Crepe selects the cell's whole text a frame later, from the
+        // state of the click. Dropped, so the caret stays where the cell was clicked, as in the
+        // Preview (else typing replaces the cell; typed text or Esc in between also made it a
+        // change to an old document, which throws).
+        ctx.update(editorViewOptionsCtx, (prev) => ({
+          ...prev,
+          dispatchTransaction(this: EditorView, tr: Transaction) {
+            if (tr.before !== this.state.doc || selectsWholeCell(tr)) return;
+            if (prev.dispatchTransaction) prev.dispatchTransaction.call(this, tr);
+            else this.updateState(this.state.apply(tr));
+          },
+        }));
+      });
       const calloutItem = {
         label: '콜아웃',
         apply: (view: EditorView) => {
@@ -259,10 +278,42 @@ export function BlockEditor({
 
   return (
     <>
-      <div className="block-editor" ref={rootRef} style={holdHeight ? { minHeight: holdHeight } : undefined} />
+      <div
+        className="block-editor"
+        data-editor-id={scope}
+        ref={rootRef}
+        style={holdHeight ? { minHeight: holdHeight } : undefined}
+      />
+      {tableWidths?.some(Boolean) && <style>{tableWidthCss(scope, tableWidths)}</style>}
       {colorPick && <ColorPick x={colorPick.x} y={colorPick.y} onPick={pickColor} />}
     </>
   );
+}
+
+/** A change that only selects the paragraph of a table cell (Crepe's click in a cell). */
+function selectsWholeCell(tr: Transaction): boolean {
+  const sel = tr.selection;
+  if (tr.docChanged || !tr.selectionSet || !(sel instanceof NodeSelection)) return false;
+  const cell = sel.$from.parent.type.name;
+  return sel.node.type.name === 'paragraph' && (cell === 'table_cell' || cell === 'table_header');
+}
+
+/**
+ * Rules giving the editor's tables the Preview's column widths. A style sheet rather than
+ * the table's own DOM, which the editor draws and may draw again.
+ */
+function tableWidthCss(scope: string, widths: (number[] | null)[]): string {
+  return widths
+    .flatMap((w, i) => {
+      if (!w) return [];
+      const table = `.block-editor[data-editor-id="${CSS.escape(scope)}"] .ProseMirror > :nth-child(${i + 1} of .milkdown-table-block) table.children`;
+      const total = w.reduce((a, b) => a + b, 0);
+      return [
+        `${table} { table-layout: fixed; width: ${total}px; }`,
+        ...w.map((px, c) => `${table} tr > :nth-child(${c + 1}) { width: ${px}px; }`),
+      ];
+    })
+    .join('\n');
 }
 
 const CREPE_KOREAN = {

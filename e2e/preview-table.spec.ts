@@ -447,3 +447,39 @@ test('a Windows (\\r\\n) file: a cell edit is kept and saved with its own line e
   await expect(page.locator('.statusbar')).toContainText('저장됨');
   expect(await demoFile()).toBe(raw.replace('| 배 |', '| 배나무 |'));
 });
+
+test('in the section editor a table looks as in the Preview and keeps its unchanged rows', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
+  await page.locator(EDITOR).click();
+  await page.keyboard.press('Control+a');
+  const doc = '# 표\n\n| 이름 | 값 |\n|--|--:|\n| 사과 | **1** |\n| 배 | 2 |\n\n## 다른 제목\n\n다른 문단\n';
+  await page.keyboard.insertText(doc);
+  await page.keyboard.press('Control+1');
+  // A column made wider in the Preview.
+  const first = cell(page, 0, 0);
+  const box = (await first.boundingBox())!;
+  await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width + 120, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  const shown = (await first.boundingBox())!;
+  const rowHeight = (await cell(page, 1, 0).boundingBox())!.height;
+
+  await page.locator('.preview-scroll').getByText('다른 문단').click();
+  await expect(page.locator('.block-editor[data-ready]')).toHaveCount(1);
+  const header = page.locator('.block-editor table.children th').first();
+  expect(Math.round((await header.boundingBox())!.width)).toBe(Math.round(shown.width));
+  const body = page.locator('.block-editor table.children td').first();
+  expect(Math.round((await body.boundingBox())!.height)).toBe(Math.round(rowHeight));
+
+  await page.locator('.block-editor td', { hasText: '배' }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type('나무');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.block-editor')).toHaveCount(0);
+  // Only the edited row is written again; the others keep their spacing.
+  expect(await sourceText(page)).toBe(doc.replace('| 배 |', '| 배나무 |'));
+  expect(errors).toEqual([]);
+});

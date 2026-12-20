@@ -1155,6 +1155,13 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
             onRequestClose={() => setEditing(null)}
             onMakeCallout={(initial, current, index) => makeCallout(save, initial, current, index)}
             handle={editorRef}
+            tableWidths={s.blocks.flatMap((b) => {
+              const n = tableIndex.get(b.from);
+              if (n === undefined) return [];
+              const widths = loadColumnWidths(imageBase.docPath, n);
+              const columns = tableCells(text.slice(b.from, b.to))?.[0]?.length;
+              return [widths && widths.length === columns ? widths : null];
+            })}
           />
         </div>
       );

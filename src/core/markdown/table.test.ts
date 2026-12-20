@@ -6,6 +6,7 @@ import {
   escapeCell,
   insertTableColumn,
   insertTableRow,
+  mergeTableEdit,
   setTableCell,
   tableCells,
 } from './table';
@@ -110,5 +111,31 @@ describe('escapeCell', () => {
 
   it('leaves escaped pipes alone', () => {
     expect(escapeCell('a \\| b || c')).toBe('a \\| b \\|\\| c');
+  });
+});
+
+describe('mergeTableEdit', () => {
+  const original = '| 이름 | 값 |\n|:--|--:|\n| 사과 | **1** |\n| 배 | 2 |';
+  // The section editor's writing: padded to the widest cell.
+  const initial = '| 이름 |     값 |\n| :- | ----: |\n| 사과 | **1** |\n| 배  |     2 |';
+
+  it('keeps the rows that did not change as written; the changed one is written plainly', () => {
+    const final = '| 이름  |     값 |\n| :-- | ----: |\n| 사과  | **1** |\n| 배나무 |     2 |';
+    expect(mergeTableEdit(original, initial, final)).toBe('| 이름 | 값 |\n|:--|--:|\n| 사과 | **1** |\n| 배나무 | 2 |');
+  });
+
+  it('an added row and a changed alignment', () => {
+    const final = '| 이름 |  값 |\n| :-: | :-: |\n| 사과 | **1** |\n| 배  |   2 |\n| 감  |   3 |';
+    expect(mergeTableEdit(original, initial, final)).toBe(
+      '| 이름 | 값 |\n| :---: | :---: |\n| 사과 | **1** |\n| 배 | 2 |\n| 감 | 3 |',
+    );
+  });
+
+  it('keeps \\r\\n and needs the same rows in the original and the first writing', () => {
+    const crlf = original.replace(/\n/g, '\r\n');
+    const final = initial.replace('배  |', '감  |');
+    expect(mergeTableEdit(crlf, initial, final)).toBe(crlf.replace('| 배 |', '| 감 |'));
+    expect(mergeTableEdit(original + '\n| 감 | 3 |', initial, final)).toBeNull();
+    expect(mergeTableEdit('문단', '문단', '문단 고침')).toBeNull();
   });
 });

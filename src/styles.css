@@ -666,6 +666,12 @@ kbd {
   font-weight: 600;
 }
 
+/* A header cell without an alignment starts at the left, as in the section editor (which
+   cannot tell it from one set to the left). */
+.markdown-body th:not([align]) {
+  text-align: left;
+}
+
 .markdown-body hr {
   height: 1px;
   margin: 1.5em 0;
@@ -1394,8 +1400,15 @@ kbd {
 .block-editor .milkdown .ProseMirror th,
 .block-editor .milkdown .ProseMirror td {
   padding: 6px 13px;
+  border-color: var(--border);
   font-size: 1em;
   line-height: 1.7;
+}
+
+/* A cell's paragraph: no gap below it, so rows are as tall as in the Preview. */
+.block-editor .milkdown .ProseMirror th > p,
+.block-editor .milkdown .ProseMirror td > p {
+  margin: 0;
 }
 
 /* The editor stays laid out while another mode is shown (keeps scroll position, can be measured). */
