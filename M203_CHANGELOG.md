@@ -4,6 +4,11 @@
 
 ---
 
+## [2026-12-20] v0.1.18 릴리스
+
+### Changed
+- 모드 순서 Preview · MindMap · Editor, 단축키 `Ctrl+1` Preview · `Ctrl+2` MindMap · `Ctrl+3` Editor.
+
 ## [2026-12-20] 모드 순서 Preview · MindMap · Editor (M206 36번, PRD C-2)
 
 ### Changed
