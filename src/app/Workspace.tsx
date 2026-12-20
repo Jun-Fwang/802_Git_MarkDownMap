@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { baseName, fileSystem, isDesktop } from '../core/fs';
 import { classifyDropped } from '../core/fs/drop';
+import { splitLineEndings, withLineEndings, type LineEnding } from '../core/fs/lineEndings';
 import { Explorer } from './explorer/Explorer';
 import { ImageBaseContext } from './localImages';
 import { SidebarResizer } from './explorer/SidebarResizer';
@@ -31,7 +32,8 @@ import { checkForUpdate } from './updater';
 type Doc = { id: number; path: string | null; untitled?: string } & (
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ok'; text: string; savedText: string; saveError?: string }
+  /** `text` and `savedText` have `\n` line endings; `eol` is the file's own, used when writing it. */
+  | { status: 'ok'; text: string; savedText: string; eol?: LineEnding; saveError?: string }
 );
 
 /** One side of the window (PRD C-11, C-12): its tabs, the one shown, and its mode. */
@@ -386,8 +388,8 @@ export function Workspace({
     void (async () => {
       let loaded: Doc;
       try {
-        const text = await fileSystem.readTextFile(path);
-        loaded = { id, path, status: 'ok', text, savedText: text };
+        const { text, eol } = splitLineEndings(await fileSystem.readTextFile(path));
+        loaded = { id, path, status: 'ok', text, savedText: text, eol };
       } catch (err) {
         loaded = { id, path, status: 'error', message: String(err) };
       }
@@ -621,7 +623,8 @@ export function Workspace({
   /** Writes a document to `target` (its own path, or a new one for Save As). */
   const writeTo = useCallback(async (id: number, target: string, text: string) => {
     try {
-      await fileSystem.writeTextFile(target, text);
+      const d = docsRef.current.find((doc) => doc.id === id);
+      await fileSystem.writeTextFile(target, withLineEndings(text, (d?.status === 'ok' && d.eol) || '\n'));
       setDocs((prev) =>
         prev.map((d) => (d.id === id && d.status === 'ok' ? { ...d, path: target, savedText: text } : d)),
       );

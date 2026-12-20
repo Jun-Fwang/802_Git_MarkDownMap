@@ -5,7 +5,7 @@
  * width of the document column.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { EDITOR, openDemoFile, sourceText } from './helpers';
+import { EDITOR, openDemoFile, showExplorerAtStart, sourceText } from './helpers';
 
 const DOC = '# 표\n\n| 이름 | 값 |\n| --- | ---: |\n| 사과 | **1** |\n| 배 | 2 |\n';
 
@@ -424,4 +424,26 @@ test('보기 > 문서 너비 sets the width of the document column', async ({ pa
   // The Editor uses the same width.
   await page.keyboard.press('Control+3');
   expect(await page.locator(EDITOR).evaluate((el) => getComputedStyle(el).maxWidth)).toBe('none');
+});
+
+test('a Windows (\\r\\n) file: a cell edit is kept and saved with its own line endings', async ({ page }) => {
+  const raw = DOC.replace(/\n/g, '\r\n');
+  const demoFile = (content?: string) =>
+    page.evaluate(async (c) => {
+      const tree = (await import('/src/core/fs/memoryFs.ts')).demoTree as Record<string, unknown>;
+      if (c !== null) tree['윈도.md'] = c;
+      return tree['윈도.md'];
+    }, content ?? null);
+  await showExplorerAtStart(page);
+  await page.addInitScript(() => localStorage.setItem('markdownmap.mode', 'preview'));
+  await page.goto('/');
+  await demoFile(raw);
+  await page.locator('.explorer-empty').getByRole('button', { name: '폴더 열기' }).click();
+  await page.locator('.explorer-row', { hasText: /^윈도\.md$/ }).click();
+  await cell(page, 2, 0).click();
+  await page.keyboard.type('나무');
+  await page.keyboard.press('Control+s');
+  await expect(cell(page, 2, 0)).toHaveText('배나무');
+  await expect(page.locator('.statusbar')).toContainText('저장됨');
+  expect(await demoFile()).toBe(raw.replace('| 배 |', '| 배나무 |'));
 });
