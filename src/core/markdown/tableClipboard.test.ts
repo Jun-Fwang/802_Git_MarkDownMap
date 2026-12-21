@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellRect, toHtmlTable, toTsv } from './tableClipboard';
+import { cellRect, parseTsv, toHtmlTable, toTsv } from './tableClipboard';
 
 describe('cellRect', () => {
   it('orders the corners whichever way the drag went', () => {
@@ -33,5 +33,30 @@ describe('toHtmlTable', () => {
     expect(toHtmlTable([['a<br>b']], false)).toBe(
       '<table><tr><td>a<br style="mso-data-placement:same-cell">b</td></tr></table>',
     );
+  });
+});
+
+describe('parseTsv', () => {
+  it('reads rows and cells as Excel copies them (Windows line breaks, a last line break)', () => {
+    expect(parseTsv('가\t1\r\n나\t2\r\n')).toEqual([
+      ['가', '1'],
+      ['나', '2'],
+    ]);
+  });
+
+  it('reads a quoted cell with a line break, a tab and quotes; pads short rows', () => {
+    expect(parseTsv('"a\nb"\t"say ""hi""\t!"\nc')).toEqual([
+      ['a\nb', 'say "hi"\t!'],
+      ['c', ''],
+    ]);
+  });
+
+  it('is null for one cell, and reads what toTsv writes', () => {
+    expect(parseTsv('just text\r\n')).toBeNull();
+    const rows = [
+      ['x', 'a\nb'],
+      ['"q"', ''],
+    ];
+    expect(parseTsv(toTsv(rows))).toEqual(rows);
   });
 });

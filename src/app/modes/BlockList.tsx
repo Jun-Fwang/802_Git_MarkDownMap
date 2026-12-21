@@ -22,13 +22,14 @@ import {
   deleteTableRow,
   insertTableColumn,
   insertTableRow,
+  pasteTableCells,
   setTableCell,
   tableCells,
   cellEditText,
 } from '../../core/markdown/table';
 import { applyBold, toggleBold } from '../../core/markdown/bold';
 import { renderMarkdown } from '../../core/markdown/render';
-import { cellRect, toHtmlTable, toTsv, type CellPos } from '../../core/markdown/tableClipboard';
+import { cellRect, parseTsv, toHtmlTable, toTsv, type CellPos } from '../../core/markdown/tableClipboard';
 import { richCellRuns, runsToMarkdown, type Run } from '../../core/markdown/richCell';
 import { applyTextColor, COLOR_VALUES, colorFromCss, type TextColor } from '../../core/markdown/textColor';
 import type { FoldState } from '../../core/outline/fold';
@@ -496,13 +497,21 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
   const colorChord = useRef(false);
 
   /** The latest render's cell handlers; the cell's listeners stay the same functions. */
-  const cellHandlers = useRef<{ key: (e: KeyboardEvent) => void; blur: () => void }>({
+  const cellHandlers = useRef<{
+    key: (e: KeyboardEvent) => void;
+    blur: () => void;
+    paste: (e: ClipboardEvent) => void;
+    pasteCells: (from: number, row: number, col: number, values: string[][]) => void;
+  }>({
     key: () => {},
     blur: () => {},
+    paste: () => {},
+    pasteCells: () => {},
   });
   const cellListeners = useRef({
     key: (e: KeyboardEvent) => cellHandlers.current.key(e),
     blur: () => cellHandlers.current.blur(),
+    paste: (e: ClipboardEvent) => cellHandlers.current.paste(e),
   });
 
   /** `atStart`: the caret goes to the start of the text (arriving with →), else the end. */
@@ -532,7 +541,6 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
       // An address shown as a link is edited as its text (a click in it would open it).
       for (const a of cell.querySelectorAll('a')) a.replaceWith(...a.childNodes);
       cell.contentEditable = 'true';
-      cell.addEventListener('paste', pastePlain);
     } else {
       try {
         cell.contentEditable = 'plaintext-only';
@@ -541,6 +549,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
       }
     }
     cell.addEventListener('keydown', cellListeners.current.key);
+    cell.addEventListener('paste', cellListeners.current.paste);
     cell.addEventListener('blur', cellListeners.current.blur);
     cell.focus();
     const sel = window.getSelection();
@@ -557,7 +566,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     closeColorPick();
     const value = cellValue(c);
     c.el.removeEventListener('keydown', cellListeners.current.key);
-    c.el.removeEventListener('paste', pastePlain);
+    c.el.removeEventListener('paste', cellListeners.current.paste);
     c.el.removeEventListener('blur', cellListeners.current.blur);
     c.el.removeAttribute('contenteditable');
     c.el.classList.remove('cell-editing');
@@ -675,6 +684,30 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     finishCellEdit(true, next);
   };
   const onCellBlur = () => finishCellEdit(true);
+  // Cells copied from a spreadsheet go into this cell and the ones right of and below it,
+  // as in Excel (P-23); one cell's text is pasted as text.
+  const onCellPaste = (e: ClipboardEvent) => {
+    const c = cellEdit.current;
+    if (!c) return;
+    const values = parseTsv(e.clipboardData?.getData('text/plain') ?? '');
+    if (!values) {
+      if (c.rich) pastePlain(e);
+      return;
+    }
+    e.preventDefault();
+    finishCellEdit(false);
+    pasteCells(c.from, c.row, c.col, values);
+  };
+  /** Writes `values` into the table at `from` from cell (row, col) on, then selects them. */
+  const pasteCells = (from: number, row: number, col: number, values: string[][]) => {
+    const block = blocks.find((b) => b.from === from);
+    const source = block && text.slice(block.from, block.to);
+    const out = source !== undefined ? pasteTableCells(source, row, col, values) : null;
+    if (!block || out === null) return;
+    if (out !== source) apply({ from: block.from, to: block.to, insert: out });
+    const b = { row: row + values.length - 1, col: col + values[0].length - 1 };
+    setCellRange({ from, a: { row, col }, b });
+  };
 
   /** Shows the R / G / B buttons next to the selected text (or the caret). */
   const openColorPick = (el: HTMLElement) => {
@@ -696,7 +729,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     if (c) colorInCell(c.el, c.rich, color);
   };
   useEffect(() => {
-    cellHandlers.current = { key: onCellKey, blur: onCellBlur };
+    cellHandlers.current = { key: onCellKey, blur: onCellBlur, paste: onCellPaste, pasteCells };
   });
 
   /** Row / column changes from the right-click menu. */
@@ -809,11 +842,27 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     const onDown = (e: PointerEvent) => {
       if (!articleRef.current?.contains(e.target as Node)) setCellRange(null);
     };
+    // Ctrl+V: cells from a spreadsheet go in from the selection's top-left cell (P-23);
+    // one cell's text goes into every selected cell, as in Excel.
+    const onPaste = (e: ClipboardEvent) => {
+      if (isEditableTarget(document.activeElement)) return;
+      const raw = e.clipboardData?.getData('text/plain') ?? '';
+      if (!raw) return;
+      e.preventDefault();
+      const r = cellRect(cellRange.a, cellRange.b);
+      const one = raw.replace(/\r?\n$/, '');
+      const values =
+        parseTsv(raw) ??
+        Array.from({ length: r.bottom - r.top + 1 }, () => Array<string>(r.right - r.left + 1).fill(one));
+      cellHandlers.current.pasteCells(cellRange.from, r.top, r.left, values);
+    };
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('paste', onPaste, true);
     return () => {
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('paste', onPaste, true);
     };
   }, [cellRange]);
 
@@ -1137,7 +1186,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
         data-table={table ? '' : undefined}
         title={
           table
-            ? '셀을 클릭해서 편집 (Tab·Enter·방향키로 셀 이동) · 셀을 끌어 여러 칸 선택 → Ctrl+C로 복사 · 오른쪽 클릭: 행·열 추가/삭제 · 열 경계를 끌어 너비 조절'
+            ? '셀을 클릭해서 편집 (Tab·Enter·방향키로 셀 이동) · 셀을 끌어 여러 칸 선택 → Ctrl+C로 복사 · 엑셀에서 복사한 칸은 셀에서 Ctrl+V · 오른쪽 클릭: 행·열 추가/삭제 · 열 경계를 끌어 너비 조절'
             : undefined
         }
         data-from={editable ? block.from : undefined}

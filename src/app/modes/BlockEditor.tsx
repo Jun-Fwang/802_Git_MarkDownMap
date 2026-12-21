@@ -13,7 +13,7 @@ import { ColorPick } from '../ColorPick';
 import { COLOR_KEYS, colorPickPlace, isColorChordKey, isModifierKey } from '../colorKeys';
 import { ImageBaseContext, localImageUrl, type ImageBase } from '../localImages';
 import { formatMenuPlugin } from './formatMenu';
-import { colorPlugins, colorSelection, insertLineBreak } from './milkdownColor';
+import { colorPlugins, colorSelection, insertLineBreak, pasteCellsInTable } from './milkdownColor';
 
 export interface BlockEditorHandle {
   /** Ends editing now and reports the result (no-op if already reported). */
@@ -274,12 +274,22 @@ export function BlockEditor({
       if (target.closest('[class*="milkdown"]')) return;
       onCloseRef.current();
     };
+    // Before the editor's own paste, which would split a table around pasted cells (P-23).
+    const onPaste = (e: ClipboardEvent) => {
+      const view = editorView();
+      if (view && pasteCellsInTable(view, e.clipboardData?.getData('text/plain') ?? '')) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
     root.addEventListener('keydown', onKey, true);
     root.addEventListener('keydown', onKeyAfter);
+    root.addEventListener('paste', onPaste, true);
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => {
       root.removeEventListener('keydown', onKey, true);
       root.removeEventListener('keydown', onKeyAfter);
+      root.removeEventListener('paste', onPaste, true);
       document.removeEventListener('pointerdown', onPointerDown, true);
     };
   }, []);

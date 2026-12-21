@@ -7,6 +7,7 @@ import {
   insertTableColumn,
   insertTableRow,
   mergeTableEdit,
+  pasteTableCells,
   setTableCell,
   tableCells,
 } from './table';
@@ -137,5 +138,38 @@ describe('mergeTableEdit', () => {
     expect(mergeTableEdit(crlf, initial, final)).toBe(crlf.replace('| 배 |', '| 감 |'));
     expect(mergeTableEdit(original + '\n| 감 | 3 |', initial, final)).toBeNull();
     expect(mergeTableEdit('문단', '문단', '문단 고침')).toBeNull();
+  });
+});
+
+describe('pasteTableCells', () => {
+  it('writes the cells from the one pasted into, right and down; other lines kept', () => {
+    const out = pasteTableCells(TABLE, 1, 1, [['2'], ['3']])!;
+    expect(tableCells(out)).toEqual([
+      ['이름', '값'],
+      ['a', '2'],
+      ['b', '3'],
+    ]);
+    expect(out.split('\n').slice(0, 2)).toEqual(TABLE.split('\n').slice(0, 2));
+  });
+
+  it('adds rows and columns when the cells go past the table', () => {
+    expect(
+      tableCells(
+        pasteTableCells(TABLE, 2, 1, [
+          ['x', 'y'],
+          ['z', 'w|v'],
+        ])!,
+      ),
+    ).toEqual([
+      ['이름', '값', ''],
+      ['a', '1', ''],
+      ['b', 'x', 'y'],
+      ['', 'z', 'w\\|v'],
+    ]);
+  });
+
+  it('stores a line break in a cell as <br>; no such cell is null', () => {
+    expect(tableCells(pasteTableCells(TABLE, 1, 0, [['가\n나']])!)![1][0]).toBe('가<br>나');
+    expect(pasteTableCells(TABLE, 9, 0, [['x']])).toBeNull();
   });
 });

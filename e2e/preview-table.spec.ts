@@ -537,3 +537,81 @@ test('a click on the heading while a cell is edited: no blank frame, the table s
   expect(await sourceText(page)).toBe(doc.replace('| P. 5 / 1 |', '| P. 5 / 1추가 |'));
   expect(errors).toEqual([]);
 });
+
+/** What Excel puts on the clipboard for a range: tab-separated rows and an HTML table. */
+async function copyFromExcel(page: Page, rows: string[][]) {
+  await page.evaluate(async (cells) => {
+    const text = cells.map((r) => r.join('\t')).join('\r\n') + '\r\n';
+    const html = `<table>${cells.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        'text/plain': new Blob([text], { type: 'text/plain' }),
+        'text/html': new Blob([html], { type: 'text/html' }),
+      }),
+    ]);
+  }, rows);
+}
+
+test('cells copied from Excel go over an existing table from the cell pasted into, as in Excel', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openDoc(page);
+  await copyFromExcel(page, [
+    ['가', '10'],
+    ['나', '20'],
+    ['다', '30'],
+  ]);
+  // Into the cell being edited: right and down from it, a row added at the end.
+  await cell(page, 1, 0).click();
+  await page.keyboard.press('Control+v');
+  await expect(page.locator('.cell-selected')).toHaveCount(6);
+  expect(await sourceText(page)).toBe('# 표\n\n| 이름 | 값 |\n| --- | ---: |\n| 가 | 10 |\n| 나 | 20 |\n| 다 | 30 |\n');
+  // One cell's text over selected cells: into each of them.
+  await page.keyboard.press('Escape');
+  await copyFromExcel(page, [['없음']]);
+  await cell(page, 2, 1).click();
+  await cell(page, 3, 1).click({ modifiers: ['Shift'], delay: 120 });
+  await page.keyboard.press('Control+v');
+  expect(await sourceText(page)).toBe(
+    '# 표\n\n| 이름 | 값 |\n| --- | ---: |\n| 가 | 10 |\n| 나 | 없음 |\n| 다 | 없음 |\n',
+  );
+});
+
+test('cells copied from Excel, pasted in a table in the section editor, stay one table', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
+  await page.locator(EDITOR).click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText(DOC + '\n끝 문단\n');
+  await page.keyboard.press('Control+1');
+  await page.locator('.preview-scroll').getByText('끝 문단').click();
+  await expect(page.locator('.block-editor[data-ready]')).toHaveCount(1);
+  await copyFromExcel(page, [
+    ['배', '2', 'x|y'],
+    ['감', '3', ''],
+  ]);
+  await page.locator('.block-editor td', { hasText: '배' }).click();
+  await page.keyboard.press('Control+v');
+  await expect(page.locator('.block-editor table.children')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.block-editor')).toHaveCount(0);
+  const tables = tableCellsOf(await sourceText(page));
+  expect(tables).toEqual([
+    ['이름', '값', ''],
+    ['사과', '**1**', ''],
+    ['배', '2', 'x\\|y'],
+    ['감', '3', ''],
+  ]);
+});
+
+/** The cells of the one table in `doc` (trimmed). */
+function tableCellsOf(doc: string) {
+  return doc
+    .split('\n')
+    .filter((l) => l.startsWith('|') && !/^\|[\s:|-]+\|$/.test(l))
+    .map((l) =>
+      l
+        .slice(1, -1)
+        .split(/(?<!\\)\|/)
+        .map((c) => c.trim()),
+    );
+}

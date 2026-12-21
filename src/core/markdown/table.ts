@@ -157,6 +157,24 @@ export function insertTableColumn(source: string, at: number): string | null {
   return changeColumns(t, (cells, delimiter) => cells.splice(at, 0, delimiter ? '---' : ''));
 }
 
+/**
+ * Cells pasted from a spreadsheet (PRD P-23) into the table from cell (`row`, `col`) on,
+ * right and down, over what is there; rows and columns are added at the end as needed.
+ * Null: not a table, or no such cell.
+ */
+export function pasteTableCells(source: string, row: number, col: number, values: string[][]): string | null {
+  let out = source;
+  const cells = tableCells(out);
+  if (!cells || row < 0 || row >= cells.length || col < 0 || col >= cells[0].length) return null;
+  const width = Math.max(0, ...values.map((r) => r.length));
+  for (let c = cells[0].length; c < col + width; c++) out = insertTableColumn(out, c) ?? out;
+  for (let r = cells.length; r < row + values.length; r++) out = insertTableRow(out, r) ?? out;
+  values.forEach((cellsOfRow, r) =>
+    cellsOfRow.forEach((value, c) => (out = setTableCell(out, row + r, col + c, value) ?? out)),
+  );
+  return out;
+}
+
 /** The table without column `col` (the last column cannot be removed). */
 export function deleteTableColumn(source: string, col: number): string | null {
   const t = parseTable(source);

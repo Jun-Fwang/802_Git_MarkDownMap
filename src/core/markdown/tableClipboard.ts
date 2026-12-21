@@ -44,3 +44,47 @@ export function toHtmlTable(rows: string[][], header: boolean): string {
     .join('');
   return `<table>${body}</table>`;
 }
+
+/**
+ * Cells copied from a spreadsheet (PRD P-23): tab-separated rows, a quoted cell may hold
+ * tabs, line breaks and doubled quotes. Rows are padded to the widest one; the line break
+ * after the last row is not a row. A single cell (no tab, no line break) is null: it is
+ * pasted into a cell as text.
+ */
+export function parseTsv(text: string): string[][] | null {
+  const src = text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
+  if (!/[\t\n]/.test(src)) return null;
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let i = 0;
+  for (;;) {
+    let cell = '';
+    if (src[i] === '"') {
+      // Quoted: up to the closing quote; "" is a quote.
+      i++;
+      while (i < src.length) {
+        if (src[i] === '"') {
+          if (src[i + 1] === '"') {
+            cell += '"';
+            i += 2;
+            continue;
+          }
+          i++;
+          break;
+        }
+        cell += src[i++];
+      }
+    }
+    while (i < src.length && src[i] !== '\t' && src[i] !== '\n') cell += src[i++];
+    row.push(cell);
+    if (i >= src.length) break;
+    if (src[i++] === '\n') {
+      rows.push(row);
+      row = [];
+    }
+  }
+  rows.push(row);
+  const width = Math.max(...rows.map((r) => r.length));
+  for (const r of rows) while (r.length < width) r.push('');
+  return rows;
+}
