@@ -3,7 +3,7 @@
  * the mind-map theme choice.
  */
 import { expect, test } from '@playwright/test';
-import { EDITOR, node, openDemoFile, sourceText, waitForNode } from './helpers';
+import { EDITOR, node, openDemoFile, sourceText, waitForNode, setMode } from './helpers';
 
 test('right-click a node → palette writes the style comment; Ctrl+Z undoes it', async ({ page }) => {
   await openDemoFile(page, ['아이디어.md'], 'mindmap');
@@ -23,7 +23,7 @@ test('right-click a node → palette writes the style comment; Ctrl+Z undoes it'
   // The node is drawn bold, and the label is unchanged.
   await expect(node(page, '마인드맵')).toHaveClass(/bold/);
 
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   expect(await sourceText(page)).toBe(
     '# 아이디어\n\n## 마인드맵 <!-- mm:{"bg":"#aecbfa","bold":true,"shape":"pill"} -->\n### 노드 미리보기\n',
   );

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type Ref } from 'react';
 import { renderBlocks } from '../../core/markdown/blocks';
 import { foldState, foldToLevel, unfoldAt } from '../../core/outline/fold';
 import { stableKeys } from '../../core/outline/navigation';
@@ -6,6 +6,7 @@ import { buildOutline } from '../../core/outline/outline';
 import type { TextEdit } from '../../core/treeOps/treeOps';
 import { BlockList, type EditFlushHandle } from './BlockList';
 import { notifyCollapsed, type MindMapViewState } from './mindMapViewState';
+import { PreviewFind } from './PreviewFind';
 
 interface PreviewViewProps {
   text: string;
@@ -31,6 +32,19 @@ export function PreviewView({
   viewState,
 }: PreviewViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const listHandle = useRef<EditFlushHandle>(null);
+  /** The find / replace bar (Ctrl+F, PRD P-24): null while closed. */
+  const [find, setFind] = useState<{ seed: string; opened: number } | null>(null);
+  useImperativeHandle(handle, () => ({
+    flush: () => listHandle.current?.flush(),
+    openSearch: () => {
+      // Matches are looked for in the rendered page: end a block edit first.
+      const selected = window.getSelection()?.toString() ?? '';
+      listHandle.current?.flush();
+      const seed = selected && !selected.includes('\n') ? selected : '';
+      setFind((f) => ({ seed, opened: (f?.opened ?? 0) + 1 }));
+    },
+  }));
   const blocks = useMemo(() => renderBlocks(text), [text]);
   const outline = useMemo(() => buildOutline(text, fileName), [text, fileName]);
   const keys = useMemo(() => stableKeys(outline), [outline]);
@@ -99,6 +113,16 @@ export function PreviewView({
 
   return (
     <div className="preview-scroll" ref={scrollRef}>
+      {find && (
+        <PreviewFind
+          scrollRef={scrollRef}
+          text={text}
+          onEdit={onEdit}
+          onClose={() => setFind(null)}
+          seed={find.seed}
+          opened={find.opened}
+        />
+      )}
       {levels.length > 0 && (
         <div className="preview-fold-tools" role="toolbar" aria-label="제목 접기">
           <button onClick={() => changeFolds(() => foldToLevel(outline, keys, collapsed, levels[0]))} title="모든 제목 접기">
@@ -118,7 +142,7 @@ export function PreviewView({
             ))}
         </div>
       )}
-      <BlockList text={text} onEdit={onEdit} handle={handle} appendable fold={fold} onToggleFold={toggleFold} />
+      <BlockList text={text} onEdit={onEdit} handle={listHandle} appendable fold={fold} onToggleFold={toggleFold} />
     </div>
   );
 }

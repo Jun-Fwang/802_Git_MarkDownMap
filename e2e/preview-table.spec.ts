@@ -5,7 +5,7 @@
  * width of the document column.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { EDITOR, openDemoFile, showExplorerAtStart, sourceText } from './helpers';
+import { EDITOR, openDemoFile, showExplorerAtStart, sourceText, setMode } from './helpers';
 
 const DOC = '# 표\n\n| 이름 | 값 |\n| --- | ---: |\n| 사과 | **1** |\n| 배 | 2 |\n';
 
@@ -14,7 +14,7 @@ async function openDoc(page: Page) {
   await page.keyboard.press('Control+n');
   await page.locator(EDITOR).click();
   await page.keyboard.insertText(DOC);
-  await page.keyboard.press('Control+1');
+  await setMode(page, 'preview');
   await expect(page.locator('[data-table] table')).toHaveCount(1);
 }
 
@@ -422,7 +422,7 @@ test('보기 > 문서 너비 sets the width of the document column', async ({ pa
   await page.getByRole('menuitemcheckbox', { name: '문서 너비: 전체' }).click();
   expect(await maxWidth()).toBe('none');
   // The Editor uses the same width.
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   expect(await page.locator(EDITOR).evaluate((el) => getComputedStyle(el).maxWidth)).toBe('none');
 });
 
@@ -456,7 +456,7 @@ test('in the section editor a table looks as in the Preview and keeps its unchan
   await page.keyboard.press('Control+a');
   const doc = '# 표\n\n| 이름 | 값 |\n|--|--:|\n| 사과 | **1** |\n| 배 | 2 |\n\n## 다른 제목\n\n다른 문단\n';
   await page.keyboard.insertText(doc);
-  await page.keyboard.press('Control+1');
+  await setMode(page, 'preview');
   // A column made wider in the Preview.
   const first = cell(page, 0, 0);
   const box = (await first.boundingBox())!;
@@ -495,7 +495,7 @@ test('a click on the heading while a cell is edited: no blank frame, the table s
     `| ${n} | REDE305492 (구조해석보고서) | Finite element analysis report | R.S. | P. 5 / 1 | ${long} | <span style="color:green">확인 필요</span><br><br>**[회신]**<br>- BS 7608 | APPROVED WITH COMMENTS |`;
   const doc = `# Engineer’s Comments\n\n| Item | Document No | Document Title | Dept / Initials | Page / Section | COMMENTS | RESPONSE | FINAL STATUS |\n|---:|---|---|---|---|---|---|---|\n${row(1)}\n${row(2)}\n`;
   await page.keyboard.insertText(doc);
-  await page.keyboard.press('Control+1');
+  await setMode(page, 'preview');
   const cells = (scope: string) =>
     page.locator(`${scope} table :is(th, td)`).evaluateAll((els) =>
       els.map((el) => {
@@ -582,7 +582,7 @@ test('cells copied from Excel, pasted in a table in the section editor, stay one
   await page.locator(EDITOR).click();
   await page.keyboard.press('Control+a');
   await page.keyboard.insertText(DOC + '\n끝 문단\n');
-  await page.keyboard.press('Control+1');
+  await setMode(page, 'preview');
   await page.locator('.preview-scroll').getByText('끝 문단').click();
   await expect(page.locator('.block-editor[data-ready]')).toHaveCount(1);
   await copyFromExcel(page, [

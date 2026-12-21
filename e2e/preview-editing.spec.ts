@@ -1,11 +1,11 @@
 /**
  * Preview editing (UPDATE_NEEDS round 3): one click edits a block with the caret where
  * it was clicked, the editor keeps the preview's look, "/ " at the start of a line
- * changes its format, no outlines split the page (M206 item 7), Ctrl+Shift+V cycles the modes, and
+ * changes its format, no outlines split the page (M206 item 7), the toolbar switches the modes, Ctrl+F finds and replaces, and
  * copying from the preview gives markdown.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { EDITOR, openDemoFile, sourceText } from './helpers';
+import { EDITOR, openDemoFile, sourceText, setMode } from './helpers';
 
 const DOC = '# 제목\n\n앞부분 **굵게** 뒷부분\n\n## 소제목\n\n- 하나\n- 둘\n\n> 인용\n';
 
@@ -15,7 +15,7 @@ async function openDoc(page: Page) {
   await page.keyboard.press('Control+n');
   await page.locator(EDITOR).click();
   await page.keyboard.insertText(DOC);
-  await page.keyboard.press('Control+1');
+  await setMode(page, 'preview');
   await expect(page.locator('.preview-sub')).toHaveCount(5);
 }
 
@@ -51,7 +51,7 @@ test('one click edits a block, with the caret where it was clicked', async ({ pa
   await page.keyboard.type('X');
   await page.keyboard.press('Escape');
   await expect(editor(page)).toHaveCount(0);
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   expect(await sourceText(page)).toContain('앞부분 **굵게** X뒷부분');
 });
 
@@ -107,11 +107,11 @@ test('"/ " at the start of a written line changes that line\'s format', async ({
   await expect(editor(page).locator('h2', { hasText: '앞부분' })).toHaveCount(1);
   // Esc in the menu closes only the menu; here it closes the editor.
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   expect(await sourceText(page)).toContain('## 앞부분 **굵게** 뒷부분');
 
   // A list item, chosen with the mouse.
-  await page.keyboard.press('Control+1');
+  await setMode(page, 'preview');
   await page.locator('.preview-sub', { hasText: '인용' }).click();
   await ready(page);
   await page.keyboard.press('Home');
@@ -119,7 +119,7 @@ test('"/ " at the start of a written line changes that line\'s format', async ({
   await page.keyboard.type('/ ');
   await page.getByRole('option', { name: '체크리스트' }).click();
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   expect(await sourceText(page)).toMatch(/^[-*] \[ \] 인용$/m);
 });
 
@@ -152,18 +152,80 @@ test('the preview shows no outlines, reading or editing (M206 item 7)', async ({
   expect(await frame('.preview-block.editing')).toEqual({ border: 'rgba(0, 0, 0, 0)', shadow: 'none' });
 });
 
-test('Ctrl+Shift+V cycles Editor → Preview → MindMap → Editor (wrapping round)', async ({ page }) => {
-  await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
-  const active = page.locator('.mode-switch [aria-selected="true"]');
-  await expect(active).toHaveText('Editor');
+test('the toolbar: Preview, and Plain text · MindMap under 고급 모드; no mode shortcuts', async ({ page }) => {
+  await openDemoFile(page, ['기획', 'PRD.md'], 'preview');
+  const bar = page.locator('.mode-switch');
+  const preview = bar.getByRole('button', { name: 'Preview', exact: true });
+  const advanced = bar.locator('.mode-advanced');
+  await expect(bar.getByRole('button')).toHaveCount(2);
+  await expect(preview).toHaveClass('active');
+  await expect(advanced).toHaveText(/^고급 모드/);
+
+  await advanced.click();
+  await expect(bar.getByRole('menuitemradio')).toHaveText(['Plain text', 'MindMap']);
+  await bar.getByRole('menuitemradio', { name: 'Plain text' }).click();
+  await expect(page.locator('.status-mode')).toHaveText('Plain text');
+  await expect(advanced).toHaveText(/^고급: Plain text/);
+  // In an advanced mode the Preview button is highlighted as the way back.
+  await expect(preview).toHaveClass('main-mode');
+  expect(await preview.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe('none');
+
+  // The old shortcuts do nothing now (Ctrl+Shift+V pastes nothing either).
   await page.locator(EDITOR).click();
   const before = await sourceText(page);
-  for (const next of ['Preview', 'MindMap', 'Editor']) {
-    await page.keyboard.press('Control+Shift+V');
-    await expect(active).toHaveText(next);
-  }
-  // Nothing was pasted into the document.
+  for (const key of ['Control+1', 'Control+2', 'Control+Shift+V']) await page.keyboard.press(key);
+  await expect(page.locator('.status-mode')).toHaveText('Plain text');
   expect(await sourceText(page)).toBe(before);
+
+  await preview.click();
+  await expect(page.locator('.preview-scroll')).toBeVisible();
+  await expect(preview).toHaveClass('active');
+});
+
+test('Ctrl+F in Preview finds the text shown and replaces it in the source', async ({ page }) => {
+  await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
+  await page.keyboard.press('Control+n');
+  await page.locator(EDITOR).click();
+  await page.keyboard.insertText('# 사과 목록\n\n사과는 **사과**다. [사과](사과.md)\n\n- 풋사과\n- 배\n');
+  await setMode(page, 'preview');
+  await page.locator('.preview-scroll').click({ position: { x: 5, y: 5 } });
+
+  await page.keyboard.press('Control+f');
+  const find = page.locator('.preview-find');
+  await expect(find.getByLabel('찾을 내용')).toBeFocused();
+  await page.keyboard.type('사과');
+  // Seen: the heading, 사과는, **사과**, the link text, 풋사과 (not the link's file name).
+  await expect(find.locator('.preview-find-count')).toHaveText('1/5');
+  const highlighted = () =>
+    page.evaluate(() => {
+      const h = CSS.highlights.get('find-current');
+      return h ? [...h].map((r) => (r as Range).toString()) : [];
+    });
+  expect(await highlighted()).toEqual(['사과']);
+  await page.keyboard.press('Enter');
+  await expect(find.locator('.preview-find-count')).toHaveText('2/5');
+  await page.keyboard.press('Shift+Enter');
+  await expect(find.locator('.preview-find-count')).toHaveText('1/5');
+
+  // Replace the current one (the heading), then the rest at once.
+  await find.getByLabel('바꿀 내용').fill('배');
+  await find.getByRole('button', { name: '바꾸기', exact: true }).click();
+  await expect(find.locator('.preview-find-count')).toHaveText('1/4');
+  await expect(page.locator('.preview-sub h1')).toHaveText('배 목록');
+  await find.getByRole('button', { name: '모두 바꾸기' }).click();
+  await expect(find.locator('.preview-find-count')).toHaveText('없음');
+  await expect(find.locator('.preview-find-note')).toHaveText('4곳을 바꿨어요.');
+
+  await page.keyboard.press('Escape');
+  await expect(find).toHaveCount(0);
+  await setMode(page, 'editor');
+  expect(await sourceText(page)).toBe('# 배 목록\n\n배는 **배**다. [배](사과.md)\n\n- 풋배\n- 배\n');
+  // One step undoes the whole "replace all".
+  await setMode(page, 'preview');
+  await page.locator('.preview-scroll').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('Control+z');
+  await setMode(page, 'editor');
+  expect(await sourceText(page)).toBe('# 배 목록\n\n사과는 **사과**다. [사과](사과.md)\n\n- 풋사과\n- 배\n');
 });
 
 test('copying from the preview gives markdown', async ({ page, context }) => {
@@ -219,7 +281,7 @@ test('Ctrl+B makes text bold while editing in the preview; Ctrl+E toggles the ex
   await expect(editor(page).locator('strong', { hasText: '뒷부분' })).toHaveCount(1);
   await expect(workspace).not.toHaveClass(/explorer-hidden/);
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   expect(await sourceText(page)).toContain('**뒷부분**');
 
   // Ctrl+B no longer touches the explorer; Ctrl+E does.

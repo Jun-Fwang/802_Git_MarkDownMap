@@ -19,8 +19,6 @@ const GROUPS: Group[] = [
   {
     title: '보기',
     keys: [
-      ['Ctrl+1 · Ctrl+2 · Ctrl+3', 'Preview · MindMap · Editor'],
-      ['Ctrl+Shift+V', '다음 모드'],
       ['Ctrl+E', '탐색기 보이기 · 숨기기'],
       ['Ctrl++ · Ctrl+휠 위', '화면 확대'],
       ['Ctrl+- · Ctrl+휠 아래', '화면 축소'],
@@ -35,13 +33,14 @@ const GROUPS: Group[] = [
       ['Ctrl+Y · Ctrl+Shift+Z', '다시 실행'],
       ['Ctrl+B', '굵게'],
       ['Ctrl+K → R · G · B · X', '글자 색 빨강 · 초록 · 파랑 · 지우기'],
-      ['Ctrl+F', '찾기 · 바꾸기 (Editor)'],
+      ['Ctrl+F', '찾기 · 바꾸기 (Preview · Plain text)'],
     ],
   },
   {
     title: 'Preview',
     keys: [
       ['클릭', '그 구역을 바로 편집'],
+      ['Ctrl+F → Enter · Shift+Enter', '찾기 → 다음 · 이전 (Esc 닫기)'],
       ['Esc', '편집 끝내기'],
       ['Shift+Enter · Ctrl+Enter', '줄바꿈 (같은 문단 안)'],
       ['빈 줄에서 /', '블록 종류 메뉴'],

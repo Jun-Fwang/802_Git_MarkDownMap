@@ -3,7 +3,7 @@
  * as in-canvas preview panels.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { EDITOR, node, openDemoFile, sourceText, waitForNode, activeTab } from './helpers';
+import { EDITOR, node, openDemoFile, sourceText, waitForNode, activeTab, setMode } from './helpers';
 
 const center = async (page: Page, title: string) => {
   const box = (await node(page, title).first().boundingBox())!;
@@ -132,11 +132,11 @@ test('a node can become an in-canvas preview panel with its children hidden, and
   await expect(activeTab(page)).not.toHaveClass(/dirty/);
 
   // Editing the document elsewhere updates the panel.
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   await page.locator(EDITOR).click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type('- 패널 갱신 확인');
-  await page.keyboard.press('Control+2');
+  await setMode(page, 'mindmap');
   await expect(page.locator('foreignObject .mm-panel-body li')).toHaveText([
     '메모장처럼 가벼운 편집기',
     '세 가지 모드',
@@ -182,8 +182,8 @@ test('a preview panel can be resized by dragging its corner, and the size is kep
   await expect(activeTab(page)).not.toHaveClass(/dirty/);
 
   // Kept across a mode switch.
-  await page.keyboard.press('Control+3');
-  await page.keyboard.press('Control+2');
+  await setMode(page, 'editor');
+  await setMode(page, 'mindmap');
   await expect(page.locator('foreignObject .mm-panel')).toBeVisible();
   expect(await cssSize()).toEqual(resized);
 
@@ -271,7 +271,7 @@ test('a preview panel opens over the whole window, and its blocks can be edited 
   // The edit is in the document, and the panel on the map shows it.
   await expect(activeTab(page)).toHaveClass(/dirty/);
   await expect(page.locator('foreignObject .mm-panel')).toContainText('편집기 확대');
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   expect(await sourceText(page)).toContain('- 메모장처럼 가벼운 편집기 확대');
 });
 
@@ -290,7 +290,7 @@ test('closing the full-window panel with ✕ keeps a block edit in progress', as
   await page.keyboard.type(' 닫기');
   await full.getByRole('button', { name: '전체 화면 닫기' }).click();
   await expect(full).toBeHidden();
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   expect(await sourceText(page)).toContain('- 메모장처럼 가벼운 편집기 닫기');
 });
 

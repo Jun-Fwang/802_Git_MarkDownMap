@@ -4,7 +4,7 @@
  * Prints the numbers; assertions use the PRD limits.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { EDITOR } from './helpers';
+import { EDITOR, setMode } from './helpers';
 
 function bigDoc(targetChars: number) {
   let out = '# 큰 문서\n';
@@ -84,10 +84,10 @@ test('typing stays within 16 ms; a 1,000-node mind map opens and edits', async (
     ['~200 nodes', 20_000, 200],
     ['~1,000 nodes', 100_000, 1000],
   ] as const) {
-    await page.keyboard.press('Control+3');
+    await setMode(page, 'editor');
     await loadText(page, bigDoc(size));
     const t0 = Date.now();
-    await page.keyboard.press('Control+2');
+    await setMode(page, 'mindmap');
     await expect.poll(() => page.locator('.smm-node').count(), { timeout: 60_000 }).toBeGreaterThan(minNodes);
     report(`MindMap ${label}: first render`, `${Date.now() - t0} ms`);
 
@@ -108,9 +108,9 @@ test('typing stays within 16 ms; a 1,000-node mind map opens and edits', async (
     ['30K', 30_000],
     ['100K', 100_000],
   ] as const) {
-    await page.keyboard.press('Control+3');
+    await setMode(page, 'editor');
     await loadText(page, bigDoc(size));
-    await page.keyboard.press('Control+1');
+    await setMode(page, 'preview');
     const t2 = Date.now();
     await expect(page.locator('.preview-sub').nth(Math.floor(size / 1000))).toBeAttached({ timeout: 60_000 });
     report(`Preview ${label} chars: open`, `${Date.now() - t2} ms`);

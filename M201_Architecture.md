@@ -29,11 +29,12 @@
     ├── main.tsx, App.tsx        # 앱 시작, 탐색기 표시·테마 설정, Ctrl+E, 화면 확대·축소(Ctrl +/-/0, Ctrl+휠)
     ├── app/
     │   ├── Workspace.tsx        # 메뉴 내용, 화면(pane, 최대 2)별 탭 목록·활성 탭(항상 탭 1개 이상), 탐색기, 상태 표시줄
-    │   ├── MenuBar.tsx          # 메모장식 글자 메뉴 줄 (파일·편집·보기·도움말) + 오른쪽 모드 전환 (PRD C-15)
+    │   ├── MenuBar.tsx          # 메모장식 글자 메뉴 줄 (파일·편집·보기·도움말) (PRD C-15)
+    │   ├── ModeSwitch.tsx       # 메뉴 줄 오른쪽 `Preview` + `고급 모드 ▾`(Plain text·MindMap) 모드 전환 (PRD C-2)
     │   ├── ShortcutsDialog.tsx  # 도움말 > 단축키 보기 (F1, PRD C-19)
     │   ├── TabBar.tsx           # 파일 탭 (전환·닫기·순서 이동·분할, + 새 탭)
     │   ├── explorer/            # 탐색기 사이드바, 폭 조절
-    │   ├── modes/               # EditorView / PreviewView(BlockEditor·BlockMenu·tableEditing·milkdownColor 글자 색·줄바꿈) / MindMapView, 테마·제스처
+    │   ├── modes/               # EditorView / PreviewView(BlockEditor·BlockMenu·tableEditing·milkdownColor 글자 색·줄바꿈·PreviewFind 찾기/바꾸기) / MindMapView, 테마·제스처
     │   ├── ViewErrorBoundary.tsx # Preview·MindMap 그리기 오류를 그 자리에서 보여 주기 (창 전체가 비지 않게)
     │   ├── localImages.ts       # md 옆 사진을 디스크에서 읽어 보여 주기 (PRD P-16)
     │   ├── updater.ts           # 시작 후 GitHub Releases에서 새 버전 확인 → 업데이트 묻기 (PRD C-14)
@@ -41,7 +42,7 @@
     ├── core/                    # UI 없는 순수 로직 (단위 테스트 집중)
     │   ├── fs/                  # FileSystem 추상화: tauriFs(실제) / memoryFs(브라우저 데모), 드롭 처리
     │   ├── explorer/            # 항목 정렬·필터
-    │   ├── markdown/            # 파싱, 렌더링, 블록 분할, 콜아웃, 표 셀·행·열 편집, 굵게 토글(bold), `<br>` 줄바꿈(lineBreak), 글자 색 span(textColor), 편집기용 색 span·`<br>` 트리 변환(colorTree), 셀 서식 그대로 편집(richCell), 셀 범위 복사 TSV·HTML(tableClipboard), 사진 경로, HTML → 마크다운
+    │   ├── markdown/            # 파싱, 렌더링, 블록 분할, 콜아웃, 표 셀·행·열 편집, 굵게 토글(bold), `<br>` 줄바꿈(lineBreak), 글자 색 span(textColor), 편집기용 색 span·`<br>` 트리 변환(colorTree), 셀 서식 그대로 편집(richCell), 셀 범위 복사 TSV·HTML(tableClipboard), Preview 찾기/바꾸기 원문 위치(findReplace), 사진 경로, HTML → 마크다운
     │   ├── outline/             # 마크다운 → OutlineTree, 접기, 탐색, 노드 스타일 주석
     │   ├── treeOps/             # 트리 조작 → 원문 텍스트 변경
     │   └── zoom.ts              # 화면 확대·축소 단계, 키 판별 (PRD C-18)

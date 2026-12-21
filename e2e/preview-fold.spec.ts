@@ -3,7 +3,7 @@
  * the next heading of the same or a higher level; folds are the mind map's collapsed nodes.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { EDITOR, node, openDemoFile, waitForNode } from './helpers';
+import { EDITOR, node, openDemoFile, waitForNode, setMode } from './helpers';
 
 const DOC = [
   '# 프로젝트',
@@ -39,7 +39,7 @@ test('folding a heading hides its section up to the next heading of its level, s
   page,
 }) => {
   await openWith(page, DOC);
-  await page.keyboard.press('Control+1');
+  await setMode(page, 'preview');
   await expect(block(page, '에디터 설명')).toBeVisible();
   // The root heading has no fold button; the others do.
   await expect(page.locator('.preview-scroll .fold-toggle')).toHaveCount(3);
@@ -60,7 +60,7 @@ test('folding a heading hides its section up to the next heading of its level, s
 
 test('the toolbar folds all, unfolds all, and shows headings down to a level', async ({ page }) => {
   await openWith(page, DOC);
-  await page.keyboard.press('Control+1');
+  await setMode(page, 'preview');
   const tools = page.getByRole('toolbar', { name: '제목 접기' });
 
   await tools.getByRole('button', { name: '모두 접기' }).click();
@@ -75,23 +75,23 @@ test('the toolbar folds all, unfolds all, and shows headings down to a level', a
 
 test('folds are shared with the mind map, live when both are on screen', async ({ page }) => {
   await openWith(page, DOC);
-  await page.keyboard.press('Control+1');
+  await setMode(page, 'preview');
   await toggle(page, '기능').click();
 
   // The mind map shows 기능 collapsed.
-  await page.keyboard.press('Control+2');
+  await setMode(page, 'mindmap');
   await waitForNode(page, '기능');
   await expect(node(page, '에디터')).toHaveCount(0);
 
   // Side by side: preview on the left, mind map on the right.
   await page.getByRole('button', { name: '오른쪽으로 분할' }).click();
-  await page.keyboard.press('Control+2');
+  await setMode(page, 'mindmap');
   const left = page.locator('[data-pane]').nth(0);
   const right = page.locator('[data-pane]').nth(1);
   await expect(right.locator('.mindmap')).toBeVisible();
   const leftBox = (await left.boundingBox())!;
   await page.mouse.click(leftBox.x + leftBox.width / 2, leftBox.y + leftBox.height - 30);
-  await page.keyboard.press('Control+1');
+  await setMode(page, 'preview');
   await expect(left.locator('.preview-sub[data-folded]')).toHaveCount(1);
 
   await left.getByRole('button', { name: '기능 펼치기' }).click();
@@ -103,17 +103,17 @@ test('folds are shared with the mind map, live when both are on screen', async (
 test('opening the preview at a place inside a folded section unfolds it', async ({ page }) => {
   const long = DOC.replace('기능 설명', Array.from({ length: 80 }, (_, i) => `기능 설명 ${i + 1}`).join('\n\n'));
   await openWith(page, long);
-  await page.keyboard.press('Control+1');
+  await setMode(page, 'preview');
   await toggle(page, '기능').click();
   await expect(block(page, '기능 설명 40')).toHaveCount(0);
 
   // In the editor, look at the middle of the folded section, then come back.
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   await page.locator(EDITOR).click();
   await page.keyboard.press('Control+Home');
   for (let i = 0; i < 6; i++) await page.keyboard.press('PageDown');
   await page.waitForTimeout(200);
-  await page.keyboard.press('Control+1');
+  await setMode(page, 'preview');
   await expect(block(page, '기능 설명 40')).toHaveCount(1);
   await expect(page.locator('.preview-sub[data-folded]')).toHaveCount(0);
 });

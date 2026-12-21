@@ -47,3 +47,17 @@ export const node = (page: Page, title: string) =>
 export async function waitForNode(page: Page, title: string) {
   await expect(node(page, title).first()).toBeVisible();
 }
+
+/** Switches the focused side's mode with the toolbar: Preview, or an advanced mode from its drop-down. */
+export async function setMode(page: Page, mode: 'editor' | 'preview' | 'mindmap') {
+  const bar = page.locator('.mode-switch');
+  if (mode === 'preview') {
+    await bar.getByRole('button', { name: 'Preview', exact: true }).click();
+  } else {
+    await bar.locator('.mode-advanced').click();
+    await bar.getByRole('menuitemradio', { name: mode === 'editor' ? 'Plain text' : 'MindMap' }).click();
+  }
+  await expect(page.locator('.status-mode')).toHaveText(
+    mode === 'preview' ? 'Preview' : mode === 'editor' ? 'Plain text' : 'MindMap',
+  );
+}

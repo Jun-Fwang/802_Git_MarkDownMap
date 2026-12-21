@@ -3,7 +3,7 @@
  * Tab and Shift+Enter add a child. Each new node opens its name box.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { node, openDemoFile, sourceText, waitForNode } from './helpers';
+import { node, openDemoFile, sourceText, waitForNode, setMode } from './helpers';
 
 /** Clicks a node's label (its center may be the 📄 button). */
 async function select(page: Page, title: string) {
@@ -31,7 +31,7 @@ test('Enter adds a sibling, Shift+Enter and Tab add a child', async ({ page }) =
   await select(page, '형제');
   await addAndName(page, 'Tab', '자식2');
 
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   // New headings get a blank line before them, as the document already does after "# 아이디어".
   expect(await sourceText(page)).toBe(
     '# 아이디어\n\n## 마인드맵\n### 노드 미리보기\n\n## 형제\n\n### 자식1\n\n### 자식2\n',

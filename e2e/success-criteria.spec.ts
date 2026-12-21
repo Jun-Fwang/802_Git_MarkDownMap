@@ -2,7 +2,7 @@
  * PRD §8 — the five v1 success criteria, run against the real UI.
  */
 import { expect, test } from '@playwright/test';
-import { EDITOR, node, openDemoFile, sourceText, waitForNode, activeTab } from './helpers';
+import { EDITOR, node, openDemoFile, sourceText, waitForNode, activeTab, setMode } from './helpers';
 
 test('1. editing across the three modes loses nothing', async ({ page }) => {
   await openDemoFile(page, ['아이디어.md']);
@@ -13,7 +13,7 @@ test('1. editing across the three modes loses nothing', async ({ page }) => {
   await page.keyboard.type('\n## 추가 섹션\n본문 한 줄');
 
   // Preview: edit one block in place.
-  await page.keyboard.press('Control+1');
+  await setMode(page, 'preview');
   await page.locator('.preview-sub', { hasText: '노드 미리보기' }).click();
   await expect(page.locator('.editing .ProseMirror')).toBeFocused();
   await page.keyboard.press('End');
@@ -21,7 +21,7 @@ test('1. editing across the three modes loses nothing', async ({ page }) => {
   await page.keyboard.press('Escape');
 
   // MindMap: add a child with Tab and name it.
-  await page.keyboard.press('Control+2');
+  await setMode(page, 'mindmap');
   await waitForNode(page, '추가 섹션');
   await node(page, '추가 섹션').click();
   await page.keyboard.press('Tab');
@@ -31,7 +31,7 @@ test('1. editing across the three modes loses nothing', async ({ page }) => {
   await rename.press('Enter');
   await waitForNode(page, '새 하위');
 
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   const text = await sourceText(page);
   expect(text).toContain('### 노드 미리보기 수정');
   expect(text).toContain('## 추가 섹션');
@@ -51,14 +51,14 @@ test('2. dragging a node in the mind map moves the section in the markdown', asy
   await page.mouse.up();
   // Dropped onto the root: the list item becomes a "##" section at the end (PRD D-5).
   await expect.poll(() => page.evaluate(() => document.title)).toContain('*');
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   expect(await sourceText(page)).toBe('# PRD\n\n## 목표\n- 메모장처럼 가벼운 편집기\n\n## 세 가지 모드\n');
   // One undo puts it back.
-  await page.keyboard.press('Control+2');
+  await setMode(page, 'mindmap');
   await waitForNode(page, '세 가지 모드');
   await page.locator('.mindmap-canvas').click({ position: { x: 5, y: 5 } });
   await page.keyboard.press('Control+z');
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   expect(await sourceText(page)).toBe('# PRD\n\n## 목표\n- 메모장처럼 가벼운 편집기\n- 세 가지 모드\n');
 });
 
@@ -72,7 +72,7 @@ test("3. the '/' menu in Preview changes the block type", async ({ page }) => {
   await menu.getByText('제목 2', { exact: true }).click();
   await page.keyboard.type('슬래시로 만든 제목');
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   expect(await sourceText(page)).toContain('## 슬래시로 만든 제목');
 });
 
@@ -96,7 +96,7 @@ test('5. saved files are plain markdown and untouched blocks stay byte-for-byte'
   await expect(activeTab(page)).not.toHaveClass(/dirty/);
 
   // Edit, save, switch files and come back: the saved text is exactly the markdown.
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   await page.locator(EDITOR).click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type('- 저장 확인');

@@ -17,7 +17,8 @@ import { MindMapView } from './modes/MindMapView';
 import { newMindMapViewState, type MindMapViewState } from './modes/mindMapViewState';
 import type { EditFlushHandle } from './modes/BlockList';
 import { PreviewView } from './modes/PreviewView';
-import { MODES, type Mode } from './modes/modes';
+import { MODES, modeLabel, type Mode } from './modes/modes';
+import { ModeSwitch } from './ModeSwitch';
 import type { TextEdit } from '../core/treeOps/treeOps';
 import { askUnsaved, guardWindowClose, listenFileDrop, setWindowTitle } from './platform';
 import { checkForUpdate } from './updater';
@@ -315,7 +316,7 @@ export function Workspace({
     updateFocus(paneId);
   };
 
-  /** Ctrl+1/2/3, Ctrl+Shift+V, the toolbar: the focused side's mode (C-2). */
+  /** The toolbar's mode switch and the View menu: the focused side's mode (C-2). */
   const changeMode = (next: Mode) => {
     const pane = focusedPane();
     if (pane.mode === next) return;
@@ -748,29 +749,6 @@ export function Workspace({
     if (windowEmpty) actions.current.newFile(false);
   }, [windowEmpty]);
 
-  // Ctrl+1/2/3: the focused side's mode (PRD C-2); Ctrl+Shift+V: its next mode. Taken in
-  // the capture phase, before an editor reads Ctrl+Shift+V as "paste as plain text".
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      const key = e.key.toLowerCase();
-      if (e.shiftKey && key === 'v') {
-        e.preventDefault();
-        e.stopPropagation();
-        const current = (panesRef.current.find((p) => p.id === focusRef.current) ?? panesRef.current[0]).mode;
-        actions.current.changeMode(MODES[(MODES.findIndex((m) => m.id === current) + 1) % MODES.length].id);
-        return;
-      }
-      const target = !e.shiftKey && MODES.find((m) => m.key === key);
-      if (target) {
-        e.preventDefault();
-        actions.current.changeMode(target.id);
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, []);
-
   // Ctrl+R / Ctrl+Shift+R / F5 would reload the app window (WebView2): the open tabs and
   // unsaved changes would be gone. Only the default is stopped: Ctrl+K, R still colours.
   useEffect(() => {
@@ -829,6 +807,9 @@ export function Workspace({
       else if (key === 'o' && !e.shiftKey) command = a.openFileDialog;
       else if (key === 'w' && !e.shiftKey && active !== null) command = () => a.closeTab(pane.id, active);
       else if (key === '\\' && active !== null) command = () => a.split(pane.id, active);
+      // Ctrl+F in Preview: its own find / replace bar (Plain text mode has the editor's, P-24)
+      else if (key === 'f' && !e.shiftKey && pane.mode === 'preview' && active !== null)
+        command = () => modeHandles.current.get(pane.id)?.openSearch?.();
       if (command) {
         e.preventDefault();
         void command();
@@ -922,8 +903,11 @@ export function Workspace({
         {
           label: '찾기 / 바꾸기',
           shortcut: 'Ctrl+F',
-          run: () => shownEditor(focused, panes)?.openSearch(),
-          disabled: mode !== 'editor' || !activeEditor,
+          run: () =>
+            mode === 'preview'
+              ? modeHandles.current.get(focused.id)?.openSearch?.()
+              : shownEditor(focused, panes)?.openSearch(),
+          disabled: mode === 'mindmap' || !activeEditor,
         },
       ],
     },
@@ -931,16 +915,10 @@ export function Workspace({
       label: '보기',
       items: [
         ...MODES.map((m) => ({
-          label: m.label,
-          shortcut: `Ctrl+${m.key}`,
+          label: m.id === 'preview' ? m.label : `고급 모드: ${m.label}`,
           run: () => changeMode(m.id),
           checked: mode === m.id,
         })),
-        {
-          label: '다음 모드',
-          shortcut: 'Ctrl+Shift+V',
-          run: () => changeMode(MODES[(MODES.findIndex((m) => m.id === mode) + 1) % MODES.length].id),
-        },
         null,
         {
           label: '탐색기',
@@ -981,20 +959,7 @@ export function Workspace({
   return (
     <div className="app">
       <MenuBar menus={menus}>
-        <div className="mode-switch" role="tablist" aria-label="보기 모드">
-          {MODES.map((m) => (
-            <button
-              key={m.id}
-              role="tab"
-              aria-selected={mode === m.id}
-              className={mode === m.id ? 'active' : undefined}
-              onClick={() => changeMode(m.id)}
-              title={`${m.label} (Ctrl+${m.key})${isSplit ? ' — 선택한 쪽 화면' : ''}`}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
+        <ModeSwitch mode={mode} onChange={changeMode} split={isSplit} />
       </MenuBar>
 
       <div
@@ -1186,7 +1151,7 @@ export function Workspace({
             {Math.round(zoom * 100)}%
           </button>
         )}
-        <span className="status-mode">{MODES.find((m) => m.id === mode)!.label}</span>
+        <span className="status-mode">{modeLabel(mode)}</span>
       </footer>
       {shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
     </div>

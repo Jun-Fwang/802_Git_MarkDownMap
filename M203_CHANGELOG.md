@@ -4,6 +4,16 @@
 
 ---
 
+## [2026-12-21] 모드 버튼 정리, Preview 찾기·바꾸기 (M206 41번, PRD C-2·P-24)
+
+### Added
+- Preview에서 `Ctrl+F`로 찾기·바꾸기(P-24): 보이는 글자에서 찾아 칠하고 `Enter`/`Shift+Enter`로 이동, `바꾸기`·`모두 바꾸기`는 마크다운 원문에서 바꿈(링크 주소·HTML 태그는 그대로). `편집 > 찾기 / 바꾸기`도 Preview에서 열림.
+
+### Changed
+- 상단 모드 버튼: `Preview` 버튼과 `고급 모드 ▾`만 남기고, `고급 모드 ▾` 목록에서 `Plain text`·`MindMap`을 고름. 고급 모드일 때 `Preview` 버튼을 강조색으로 표시.
+- Editor 모드 이름을 `Plain text`로 바꿈.
+- 모드 단축키 `Ctrl+1`·`Ctrl+2`·`Ctrl+3`·`Ctrl+Shift+V`와 `보기 > 다음 모드` 메뉴를 없앰.
+
 ## [2026-12-21] v0.1.21 릴리스
 
 ### Added

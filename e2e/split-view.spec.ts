@@ -3,11 +3,11 @@
  * tabs and mode; the same file on both sides shares one text and one undo history.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { EDITOR, openDemoFile, sourceText } from './helpers';
+import { EDITOR, openDemoFile, sourceText, setMode } from './helpers';
 
 const left = (page: Page) => page.locator('[data-pane]').nth(0);
 const right = (page: Page) => page.locator('[data-pane]').nth(1);
-const modeTab = (page: Page) => page.locator('.mode-switch [aria-selected="true"]');
+const modeTab = (page: Page) => page.locator('.status-mode');
 /** Text of each visible editor on screen, left to right. */
 const visibleEditors = (page: Page) =>
   page.evaluate(() =>
@@ -55,8 +55,8 @@ test('the split button shows the same file on the right; typing on one side show
 
 test('each side has its own mode; the toolbar and shortcuts follow the side worked in', async ({ page }) => {
   await splitPrd(page);
-  // The right side is focused after splitting: Ctrl+2 turns only it into a mind map.
-  await page.keyboard.press('Control+2');
+  // The right side is focused after splitting: the toolbar turns only it into a mind map.
+  await setMode(page, 'mindmap');
   await expect(right(page).locator('.mindmap')).toBeVisible();
   await expect(modeTab(page)).toHaveText('MindMap');
   await expect.poll(async () => (await visibleEditors(page)).length).toBe(1);
@@ -64,8 +64,8 @@ test('each side has its own mode; the toolbar and shortcuts follow the side work
   // Clicking the left side makes it the focused one.
   const leftBox = (await left(page).boundingBox())!;
   await page.mouse.click(leftBox.x + leftBox.width / 2, leftBox.y + 120);
-  await expect(modeTab(page)).toHaveText('Editor');
-  await page.keyboard.press('Control+Shift+V');
+  await expect(modeTab(page)).toHaveText('Plain text');
+  await setMode(page, 'preview');
   await expect(left(page).locator('.preview-scroll')).toBeVisible();
   await expect(right(page).locator('.mindmap')).toBeVisible();
 

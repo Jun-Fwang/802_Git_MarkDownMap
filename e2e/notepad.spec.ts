@@ -3,7 +3,7 @@
  * the folder explorer hidden until asked for (M206 4–6).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { EDITOR, activeTab, sourceText } from './helpers';
+import { EDITOR, activeTab, sourceText, setMode } from './helpers';
 
 const tabs = (page: Page) => page.getByRole('tablist', { name: '열린 파일' }).getByRole('tab');
 const menu = (page: Page, name: string) => page.getByRole('menubar').getByRole('menuitem', { name, exact: true });
@@ -49,7 +49,7 @@ test('보기 menu: modes, the explorer and the theme', async ({ page }) => {
 
   await menu(page, '보기').click();
   await command(page, 'Preview').click();
-  await expect(page.locator('.mode-switch [aria-selected="true"]')).toHaveText('Preview');
+  await expect(page.locator('.status-mode')).toHaveText('Preview');
   await expect(page.locator('.preview-block').first()).toContainText('제목');
 
   await menu(page, '보기').click();
@@ -85,11 +85,11 @@ test('편집 menu: undo and redo work in every mode, find opens in the editor', 
   await page.goto('/');
   await page.locator(EDITOR).click();
   await page.keyboard.type('하나');
-  await page.keyboard.press('Control+1');
+  await setMode(page, 'preview');
 
   await menu(page, '편집').click();
   await command(page, '실행 취소').click();
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   expect(await sourceText(page)).toBe('');
   await menu(page, '편집').click();
   await command(page, '다시 실행').click();

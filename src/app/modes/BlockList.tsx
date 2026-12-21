@@ -55,6 +55,8 @@ import {
 export interface EditFlushHandle {
   /** Finishes an in-progress block edit synchronously (before save / file switch / close). */
   flush(): void;
+  /** Opens the view's find / replace bar (Preview, P-24). */
+  openSearch?(): void;
 }
 
 interface BlockListProps {
@@ -1190,6 +1192,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
             : undefined
         }
         data-from={editable ? block.from : undefined}
+        data-to={editable ? block.to : undefined}
         data-folded={folded ? hiddenCount : undefined}
         className={`preview-sub${heading ? ' foldable' : ''}`}
         dangerouslySetInnerHTML={{ __html: html }}

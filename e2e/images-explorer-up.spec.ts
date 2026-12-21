@@ -3,7 +3,7 @@
  * and the explorer can go up to the parent folder (PRD C-13).
  */
 import { expect, test } from '@playwright/test';
-import { openDemoFile, showExplorerAtStart } from './helpers';
+import { openDemoFile, showExplorerAtStart, setMode } from './helpers';
 
 test('local images show in the preview, in the editor and as Obsidian embeds', async ({ page }) => {
   await openDemoFile(page, ['기획', '사진.md'], 'preview');
@@ -28,7 +28,7 @@ test('local images show in the preview, in the editor and as Obsidian embeds', a
   const edited = page.locator('.preview-scroll .editing .ProseMirror img[alt="로고"]');
   await expect(edited).toHaveAttribute('src', /^blob:/);
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Control+3');
+  await setMode(page, 'editor');
   await expect(page.locator('.editor-host[data-active] .cm-content')).toContainText('![로고](../image.png)');
 });
 

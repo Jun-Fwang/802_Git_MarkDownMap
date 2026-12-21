@@ -137,8 +137,9 @@ a {
   text-align: center;
 }
 
-/* Editor / Preview / MindMap: small, quiet, at the right end of the menu bar. */
+/* Preview + the advanced-mode drop-down: small, quiet, at the right end of the menu bar. */
 .mode-switch {
+  position: relative;
   display: inline-flex;
   gap: 2px;
 }
@@ -162,6 +163,135 @@ a {
 .mode-switch button.active {
   color: var(--fg);
   background: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+
+/* In an advanced mode: Preview stands out as the way back to the main mode. */
+.mode-switch button.main-mode {
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
+  font-weight: 600;
+}
+
+.mode-switch button.main-mode:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.mode-switch .mode-caret {
+  margin-left: 4px;
+  font-size: 10px;
+}
+
+.mode-switch button.open {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+
+.mode-switch .mode-menu {
+  top: calc(100% + 4px);
+  right: 0;
+  left: auto;
+  min-width: 150px;
+}
+
+.mode-switch .mode-menu button {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 8px;
+  width: 100%;
+  height: auto;
+  padding: 5px 10px;
+  border-radius: 0;
+  color: var(--fg);
+  font-size: 13px;
+  text-align: left;
+}
+
+/* Preview's find / replace bar (Ctrl+F, PRD P-24): floats at the top right of the page. */
+.preview-find-anchor {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 0;
+}
+
+.preview-find {
+  position: absolute;
+  top: 8px;
+  right: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+  font-size: 12px;
+}
+
+.preview-find-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.preview-find input {
+  width: 200px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-soft);
+  color: var(--fg);
+  font: inherit;
+}
+
+.preview-find input:focus {
+  outline: 1px solid var(--accent);
+  border-color: var(--accent);
+}
+
+.preview-find button {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.preview-find button:hover:not(:disabled),
+.preview-find button.on {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+
+.preview-find button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.preview-find-count {
+  min-width: 44px;
+  color: var(--fg-muted);
+  text-align: center;
+}
+
+.preview-find-note {
+  max-width: 330px;
+  color: var(--fg-muted);
+}
+
+::highlight(find-match) {
+  background-color: rgb(255 200 0 / 35%);
+}
+
+::highlight(find-current) {
+  background-color: rgb(255 140 0 / 75%);
 }
 
 .statusbar {
