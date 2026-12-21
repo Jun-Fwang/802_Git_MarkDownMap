@@ -4,6 +4,14 @@
 
 ---
 
+## [2026-12-21] v0.1.22 릴리스
+
+### Added
+- Preview에서 `Ctrl+F`로 찾기·바꾸기.
+
+### Changed
+- 상단 모드 버튼을 `Preview`와 `고급 모드 ▾`(Plain text · MindMap)로 정리하고, Editor 모드 이름을 `Plain text`로 바꿈. 모드 단축키(`Ctrl+1/2/3`, `Ctrl+Shift+V`)는 없앰.
+
 ## [2026-12-21] 모드 버튼 정리, Preview 찾기·바꾸기 (M206 41번, PRD C-2·P-24)
 
 ### Added
