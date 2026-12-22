@@ -1512,6 +1512,52 @@ kbd {
   margin-bottom: 0;
 }
 
+/* Numbers end where the preview's do: right before the text, a space apart (the marker "1. "). */
+.block-editor .milkdown .milkdown-list-item-block li .label-wrapper:has(> .label.ordered) {
+  justify-content: flex-end;
+  padding-left: 0;
+}
+
+.block-editor .milkdown .milkdown-list-item-block li .label-wrapper .label.ordered {
+  white-space: pre;
+}
+
+.block-editor .milkdown .milkdown-list-item-block li .label-wrapper .label.ordered::after {
+  content: ' ';
+}
+
+/*
+ * A loose list (blank lines between its items): each item's paragraph keeps the preview's
+ * 1em gap. The items are flex boxes, so the margins do not collapse into the 0.25em between
+ * items as in the preview: an item's last paragraph gives 0.75em (with it, 1em), and the
+ * list's last one none (the list's own margin follows).
+ */
+.block-editor .milkdown [data-spread='true'] > .milkdown-list-item-block > li > .children > .content-dom > p {
+  margin-bottom: 1em;
+}
+
+.block-editor
+  .milkdown
+  [data-spread='true']
+  > .milkdown-list-item-block
+  > li
+  > .children
+  > .content-dom
+  > p:last-child {
+  margin-bottom: 0.75em;
+}
+
+.block-editor
+  .milkdown
+  [data-spread='true']
+  > .milkdown-list-item-block:last-child
+  > li
+  > .children
+  > .content-dom
+  > p:last-child {
+  margin-bottom: 0;
+}
+
 .block-editor .milkdown .ProseMirror blockquote {
   box-sizing: border-box;
   padding: 0 1em;

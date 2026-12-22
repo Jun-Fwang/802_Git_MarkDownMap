@@ -225,3 +225,71 @@ test('editing text next to a callout keeps the callout and other blocks as writt
   expect(await source(page)).toBe(md.replace('고칠 문단', '고칠 문단 고침'));
   await expect(page.locator('.preview-scroll .callout')).toHaveAttribute('data-color', 'yellow');
 });
+
+test('numbered lists look the same while edited: gaps of a loose list, number positions (M206 42번)', async ({
+  page,
+}) => {
+  await openDoc(
+    page,
+    [
+      '# 목록',
+      '',
+      '앞 문단',
+      '',
+      '- 점 하나',
+      '- 점 둘',
+      '',
+      '끼인 문단',
+      '',
+      '1. 상위 항목',
+      '   1. 하위 항목 하나',
+      '   2. 하위 항목 둘',
+      '2. 상위 항목 둘',
+      '',
+      '3. 셋',
+      '',
+      '10. 열',
+      '',
+      '끝 문단',
+      '',
+    ].join('\n'),
+  );
+  // Each line's text, where it starts, and where its number starts (the preview's marker
+  // "N. " ends at the text; the editor draws its own label).
+  const layout = (root: string) =>
+    page.evaluate((sel) => {
+      const scroller = document.querySelector('.preview-scroll')!;
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      const out: string[] = [];
+      const walker = document.createTreeWalker(document.querySelector(sel)!, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const parent = n.parentElement!;
+        if (!n.textContent!.trim() || parent.closest('button, .label-wrapper, .preview-fold-tools')) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        const box = range.getClientRects()[0];
+        const li = parent.closest('li');
+        let num = '';
+        const label = li?.querySelector(':scope > .label-wrapper .label.ordered');
+        if (label) {
+          const r = document.createRange();
+          r.selectNodeContents(label);
+          num = ` #${Math.round(r.getClientRects()[0].left)}`;
+        } else if (li?.parentElement?.tagName === 'OL') {
+          const style = getComputedStyle(li);
+          ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+          const index =
+            Number(li.parentElement.getAttribute('start') ?? 1) + [...li.parentElement.children].indexOf(li);
+          num = ` #${Math.round(box.left - ctx.measureText(`${index}. `).width)}`;
+        }
+        out.push(`${n.textContent!.trim()} ${Math.round(box.top + scroller.scrollTop)},${Math.round(box.left)}${num}`);
+      }
+      return out;
+    }, root);
+
+  const shown = await layout('.preview-scroll .markdown-body');
+  expect(shown).toHaveLength(12);
+  await editAt(page, '앞 문단');
+  const edited = await layout('.preview-scroll .editing .ProseMirror');
+  expect(edited).toEqual(shown);
+});
