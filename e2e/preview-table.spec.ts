@@ -67,6 +67,44 @@ test('rows and columns from the right-click menu', async ({ page }) => {
   expect(await sourceText(page)).toBe('# 표\n\n| 이름 | 값 |\n| --- | ---: |\n| 사과 | **1** |\n| 배 | 2 |\n');
 });
 
+test('with cells selected, the right-click menu deletes all their rows or columns at once', async ({ page }) => {
+  await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
+  await page.keyboard.press('Control+n');
+  await page.locator(EDITOR).click();
+  await page.keyboard.insertText(
+    '# 표\n\n| 가 | 나 | 다 | 라 |\n| --- | --- | --- | --- |\n| a1 | b1 | c1 | d1 |\n| a2 | b2 | c2 | d2 |\n| a3 | b3 | c3 | d3 |\n',
+  );
+  await setMode(page, 'preview');
+  const select = async (from: [number, number], to: [number, number]) => {
+    await cell(page, ...from).click();
+    await cell(page, ...to).click({ modifiers: ['Shift'], delay: 120 });
+    await expect(page.locator('.cell-selected')).not.toHaveCount(0);
+  };
+
+  // Rows 1–2, columns 1–2 selected: two rows, two columns.
+  await select([1, 1], [2, 2]);
+  await cell(page, 2, 1).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: '열 2개 삭제' })).toBeVisible();
+  await page.getByRole('menuitem', { name: '행 2개 삭제' }).click();
+  await expect(page.locator('.cell-selected')).toHaveCount(0);
+  expect(await sourceText(page)).toBe(
+    '# 표\n\n| 가 | 나 | 다 | 라 |\n| --- | --- | --- | --- |\n| a3 | b3 | c3 | d3 |\n',
+  );
+
+  // From the header: its columns go, the header row stays (only one body row: "행 삭제").
+  await select([0, 1], [1, 2]);
+  await cell(page, 0, 2).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: '행 삭제', exact: true })).toBeVisible();
+  await page.getByRole('menuitem', { name: '열 2개 삭제' }).click();
+  expect(await sourceText(page)).toBe('# 표\n\n| 가 | 라 |\n| --- | --- |\n| a3 | d3 |\n');
+
+  // All columns selected: no column delete. A right-click outside the selection: that cell only.
+  await select([0, 0], [1, 1]);
+  await cell(page, 1, 0).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: /열.*삭제/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+});
+
 test("dragging a column's edge sets its width, kept outside the file", async ({ page }) => {
   await openDoc(page);
   const first = cell(page, 0, 0);

@@ -18,8 +18,8 @@ import {
   type Section,
 } from '../../core/markdown/sections';
 import {
-  deleteTableColumn,
-  deleteTableRow,
+  deleteTableColumns,
+  deleteTableRows,
   insertTableColumn,
   insertTableRow,
   pasteTableCells,
@@ -739,19 +739,23 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     const t = menu?.table;
     if (!t) return;
     finishCellEdit(true);
+    // The cells move: what was selected is not there any more.
+    setCellRange(null);
     const source = text.slice(t.from, t.to);
+    const [top, bottom] = t.rows;
+    const [left, right] = t.cols;
     const out =
       op === 'rowAbove'
-        ? insertTableRow(source, Math.max(1, t.row))
+        ? insertTableRow(source, Math.max(1, top))
         : op === 'rowBelow'
-          ? insertTableRow(source, t.row + 1)
+          ? insertTableRow(source, bottom + 1)
           : op === 'colLeft'
-            ? insertTableColumn(source, t.col)
+            ? insertTableColumn(source, left)
             : op === 'colRight'
-              ? insertTableColumn(source, t.col + 1)
+              ? insertTableColumn(source, right + 1)
               : op === 'deleteRow'
-                ? deleteTableRow(source, t.row)
-                : deleteTableColumn(source, t.col);
+                ? deleteTableRows(source, top, bottom)
+                : deleteTableColumns(source, left, right);
     if (out !== null) replace(t.from, t.to, out);
   };
 
@@ -1051,7 +1055,8 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     | (BlockMenuState & {
         range: [number, number];
         target?: RenderedBlock;
-        table?: { from: number; to: number; row: number; col: number };
+        /** The table and the rows / columns acted on: the cell clicked, or the selected range. */
+        table?: { from: number; to: number; rows: [number, number]; cols: [number, number] };
       })
     | null
   >(null);
@@ -1089,7 +1094,19 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
     const pos = cell && target && el?.hasAttribute('data-table') ? cellPosition(cell) : null;
     if (pos && target) {
       e.preventDefault();
-      const table = cell!.closest('table')!;
+      const columns = cell!.closest('table')!.rows[0]?.cells.length ?? 0;
+      // A right-click inside the selected cells acts on all their rows / columns (M206 43번);
+      // outside them, on the cell clicked (the selection goes, as in Excel).
+      const r = cellRange?.from === target.from ? cellRange : null;
+      const rows: [number, number] = r ? [Math.min(r.a.row, r.b.row), Math.max(r.a.row, r.b.row)] : [0, -1];
+      const cols: [number, number] = r ? [Math.min(r.a.col, r.b.col), Math.max(r.a.col, r.b.col)] : [0, -1];
+      const inside = pos.row >= rows[0] && pos.row <= rows[1] && pos.col >= cols[0] && pos.col <= cols[1];
+      if (!inside) {
+        if (cellRange) setCellRange(null);
+        rows[0] = rows[1] = pos.row;
+        cols[0] = cols[1] = pos.col;
+      }
+      const columnCount = cols[1] - cols[0] + 1;
       setMenu({
         x: e.clientX,
         y: e.clientY,
@@ -1097,8 +1114,12 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
         single: false,
         callout: false,
         range: [target.from, target.to],
-        table: { from: target.from, to: target.to, ...pos },
-        tableInfo: { header: pos.row === 0, canDeleteColumn: (table.rows[0]?.cells.length ?? 0) > 1 },
+        table: { from: target.from, to: target.to, rows, cols },
+        tableInfo: {
+          header: rows[0] === 0,
+          rows: rows[1] - Math.max(1, rows[0]) + 1,
+          columns: columnCount < columns ? columnCount : 0,
+        },
       });
       return;
     }
@@ -1188,7 +1209,7 @@ export function BlockList({ text, range, onEdit, handle, appendable = false, fol
         data-table={table ? '' : undefined}
         title={
           table
-            ? '셀을 클릭해서 편집 (Tab·Enter·방향키로 셀 이동) · 셀을 끌어 여러 칸 선택 → Ctrl+C로 복사 · 엑셀에서 복사한 칸은 셀에서 Ctrl+V · 오른쪽 클릭: 행·열 추가/삭제 · 열 경계를 끌어 너비 조절'
+            ? '셀을 클릭해서 편집 (Tab·Enter·방향키로 셀 이동) · 셀을 끌어 여러 칸 선택 → Ctrl+C로 복사 · 엑셀에서 복사한 칸은 셀에서 Ctrl+V · 오른쪽 클릭: 행·열 추가/삭제 (여러 칸 선택 중이면 그 행·열 모두) · 열 경계를 끌어 너비 조절'
             : undefined
         }
         data-from={editable ? block.from : undefined}

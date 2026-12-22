@@ -132,9 +132,18 @@ export function insertTableRow(source: string, at: number): string | null {
 
 /** The table without body row `row` (the header cannot be removed). */
 export function deleteTableRow(source: string, row: number): string | null {
+  return deleteTableRows(source, row, row);
+}
+
+/**
+ * Rows `first` … `last` deleted (several cells selected, M206 43번). The header row stays:
+ * a range starting at it deletes from the first body row. Null when no body row is in it.
+ */
+export function deleteTableRows(source: string, first: number, last: number): string | null {
   const t = parseTable(source);
-  if (!t || row < 1 || lineOf(row) >= t.lines.length) return null;
-  t.lines.splice(lineOf(row), 1);
+  const from = Math.max(1, first);
+  if (!t || last < from || lineOf(from) >= t.lines.length) return null;
+  t.lines.splice(lineOf(from), Math.min(last, t.lines.length - 2) - from + 1);
   return build(t);
 }
 
@@ -177,9 +186,16 @@ export function pasteTableCells(source: string, row: number, col: number, values
 
 /** The table without column `col` (the last column cannot be removed). */
 export function deleteTableColumn(source: string, col: number): string | null {
+  return deleteTableColumns(source, col, col);
+}
+
+/** Columns `first` … `last` deleted. Null when that would leave no column, or none is in it. */
+export function deleteTableColumns(source: string, first: number, last: number): string | null {
   const t = parseTable(source);
-  if (!t || t.columns < 2 || col < 0 || col >= t.columns) return null;
-  return changeColumns(t, (cells) => cells.splice(col, 1));
+  if (!t || first < 0 || last < first || first >= t.columns) return null;
+  const count = Math.min(last, t.columns - 1) - first + 1;
+  if (count >= t.columns) return null;
+  return changeColumns(t, (cells) => cells.splice(first, count));
 }
 
 /** A delimiter cell's alignment, the way two writings of the same line compare equal. */

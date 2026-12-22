@@ -16,8 +16,12 @@ export interface BlockMenuState {
   single: boolean;
   /** The callout's current color (the swatch shown as chosen). */
   color?: CalloutColor;
-  /** Opened on a table cell: its rows and columns can be changed. */
-  tableInfo?: { header: boolean; canDeleteColumn: boolean };
+  /**
+   * Opened on a table cell (or a selected range of cells): its rows and columns can be
+   * changed. `header`: the range starts at the header row (nothing goes above it). `rows`:
+   * the body rows to delete. `columns`: the columns to delete, 0 when that would be all.
+   */
+  tableInfo?: { header: boolean; rows: number; columns: number };
 }
 
 interface BlockMenuProps {
@@ -93,14 +97,14 @@ export function BlockMenu({ menu, onWrap, onColor, onUnwrap, onTable, onClose }:
             오른쪽에 열 추가
           </button>
           <hr />
-          {!menu.tableInfo.header && (
+          {menu.tableInfo.rows > 0 && (
             <button role="menuitem" onClick={act(() => onTable('deleteRow'))}>
-              행 삭제
+              {menu.tableInfo.rows > 1 ? `행 ${menu.tableInfo.rows}개 삭제` : '행 삭제'}
             </button>
           )}
-          {menu.tableInfo.canDeleteColumn && (
+          {menu.tableInfo.columns > 0 && (
             <button role="menuitem" onClick={act(() => onTable('deleteCol'))}>
-              열 삭제
+              {menu.tableInfo.columns > 1 ? `열 ${menu.tableInfo.columns}개 삭제` : '열 삭제'}
             </button>
           )}
         </>

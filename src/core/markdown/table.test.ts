@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   deleteTableColumn,
+  deleteTableColumns,
   deleteTableRow,
+  deleteTableRows,
   cellEditText,
   escapeCell,
   insertTableColumn,
@@ -99,6 +101,29 @@ describe('rows and columns', () => {
 
   it('does not remove the last column', () => {
     expect(deleteTableColumn('| a |\n| - |\n', 0)).toBeNull();
+  });
+
+  it('deletes several rows or columns at once (a selected range)', () => {
+    const big = '| h1 | h2 | h3 |\n| --- | :---: | --- |\n| a | b | c |\n| d | e | f |\n| g | h | i |\n';
+    expect(tableCells(deleteTableRows(big, 1, 2)!)).toEqual([
+      ['h1', 'h2', 'h3'],
+      ['g', 'h', 'i'],
+    ]);
+    // From the header: the header stays, the body rows in the range go.
+    expect(tableCells(deleteTableRows(big, 0, 1)!)).toEqual([
+      ['h1', 'h2', 'h3'],
+      ['d', 'e', 'f'],
+      ['g', 'h', 'i'],
+    ]);
+    expect(deleteTableRows(big, 0, 0)).toBeNull();
+    expect(tableCells(deleteTableRows(big, 1, 3)!)).toEqual([['h1', 'h2', 'h3']]);
+
+    const cols = deleteTableColumns(big, 1, 2)!;
+    expect(cols.split('\n')[1]).toBe('| --- |');
+    expect(tableCells(cols)).toEqual([['h1'], ['a'], ['d'], ['g']]);
+    expect(deleteTableColumns(big, 0, 2)).toBeNull();
+    // Untouched lines are not rewritten by a row delete.
+    expect(deleteTableRows(big, 2, 2)).toBe('| h1 | h2 | h3 |\n| --- | :---: | --- |\n| a | b | c |\n| g | h | i |\n');
   });
 });
 
