@@ -9,11 +9,11 @@ import { EDITOR, openDemoFile, showExplorerAtStart, sourceText, setMode } from '
 
 const DOC = '# 표\n\n| 이름 | 값 |\n| --- | ---: |\n| 사과 | **1** |\n| 배 | 2 |\n';
 
-async function openDoc(page: Page) {
+async function openDoc(page: Page, doc = DOC) {
   await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
   await page.keyboard.press('Control+n');
   await page.locator(EDITOR).click();
-  await page.keyboard.insertText(DOC);
+  await page.keyboard.insertText(doc);
   await setMode(page, 'preview');
   await expect(page.locator('[data-table] table')).toHaveCount(1);
 }
@@ -383,6 +383,59 @@ test('Ctrl+B makes the selected text of a cell bold', async ({ page }) => {
   await expect(cell(page, 2, 0).locator('strong')).toHaveText('배');
   expect(await sourceText(page)).toContain('| **배** | 2 |');
   await expect(page.locator('.workspace')).not.toHaveClass(/explorer-hidden/);
+});
+
+test('Ctrl+B next to brackets or % keeps it bold once saved (M206 44번)', async ({ page }) => {
+  await openDoc(page);
+  await cell(page, 2, 0).click(); // 배
+  await page.keyboard.press('End');
+  await page.keyboard.type('(국산)');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Control+b');
+  await page.keyboard.press('Enter');
+  await expect(cell(page, 2, 0).locator('strong')).toHaveText('(국산)');
+  // `배**(국산)**` would not be bold: the letter before it is written as a reference.
+  expect(await sourceText(page)).toContain('| &#xBC30;**(국산)** | 2 |');
+  await cell(page, 2, 0).click();
+  await expect(cell(page, 2, 0)).toHaveText('배(국산)');
+  await expect(cell(page, 2, 0).locator('strong')).toHaveText('(국산)');
+  await page.keyboard.press('Escape');
+});
+
+test('a cell whose bold is written another way is edited as it looks, unchanged if left', async ({ page }) => {
+  const doc = '# 표\n\n| 이름 | 값 |\n| --- | --- |\n| __사과__ 와 a\\*b &amp; c | 1 |\n';
+  await openDoc(page, doc);
+  await cell(page, 1, 0).click();
+  await expect(cell(page, 1, 0)).toHaveText('사과 와 a*b & c');
+  await expect(cell(page, 1, 0).locator('strong')).toHaveText('사과');
+  await page.keyboard.press('Enter');
+  expect(await sourceText(page)).toBe(doc);
+});
+
+test('bold made in the section editor next to brackets stays bold (M206 44번)', async ({ page }) => {
+  await openDoc(page, '# 표\n\n| 이름 | 값 |\n| --- | --- |\n| 배(국산) | 1 |\n\n다른 문단\n');
+  await page.locator('.preview-scroll').getByText('다른 문단').click();
+  await expect(page.locator('.block-editor[data-ready]')).toHaveCount(1);
+  // "(국산)" selected in the editor's cell.
+  await page.locator('.block-editor td', { hasText: '배' }).evaluate((td) => {
+    const text = document.createTreeWalker(td, NodeFilter.SHOW_TEXT).nextNode() as Text;
+    const range = document.createRange();
+    range.setStart(text, 1);
+    range.setEnd(text, text.length);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+  });
+  await expect.poll(() => page.evaluate(() => String(getSelection()))).toBe('(국산)');
+  await page.keyboard.press('Control+b');
+  await expect(page.locator('.block-editor td strong')).toHaveText('(국산)');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.block-editor')).toHaveCount(0);
+  expect(await sourceText(page)).toContain('| &#xBC30;**(국산)** | 1 |');
+  await expect(cell(page, 1, 0).locator('strong')).toHaveText('(국산)');
+  await cell(page, 1, 0).click();
+  await expect(cell(page, 1, 0)).toHaveText('배(국산)');
+  await expect(cell(page, 1, 0).locator('strong')).toHaveText('(국산)');
+  await page.keyboard.press('Escape');
 });
 
 test('arrow keys and Ctrl+Enter move between cells', async ({ page }) => {

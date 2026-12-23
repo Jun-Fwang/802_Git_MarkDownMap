@@ -25,6 +25,8 @@ describe('richCellRuns: cells edited as they look', () => {
     '---',
     'https://a.com 참고',
     'a@b.com',
+    '&#xBC30;**(국산)**',
+    '**사과(국산)**&#xB294; 맛있다',
   ])('%j comes back unchanged', (raw) => {
     const runs = richCellRuns(raw);
     expect(runs).not.toBeNull();
@@ -33,17 +35,31 @@ describe('richCellRuns: cells edited as they look', () => {
 
   it.each([
     '[링크](https://a.b)',
-    '[https://a.com](https://a.com)',
     '`코드`',
     '*기울임*',
     '~~취소~~',
-    'a\\*b',
     '&lt;b&gt;',
     '<br/>',
-    '**<span style="color:red">x</span>**',
-    '<span style="color: red">x</span>',
+    // Written back as `**사과**`, which would be bold.
+    '\\*\\*사과\\*\\*',
   ])('%j is edited as markdown', (raw) => {
     expect(richCellRuns(raw)).toBeNull();
+  });
+
+  // Written another way, but read the same (M206 44번): edited as they look, and written
+  // back as the right-hand side only once edited.
+  it.each([
+    ['a\\*b', 'a*b'],
+    ['__사과__ 는', '**사과** 는'],
+    ['[https://a.com](https://a.com)', 'https://a.com'],
+    ['**a &amp; b**', '**a & b**'],
+    ['배\\*\\*(국산)\\*\\*', '배**(국산)**'],
+    ['**<span style="color:red">x</span>**', '<span style="color:red">**x**</span>'],
+    ['<span style="color: red">x</span>', '<span style="color:red">x</span>'],
+  ])('%j is edited as it looks, written as %j', (raw, written) => {
+    const runs = richCellRuns(raw);
+    expect(runs).not.toBeNull();
+    expect(escapeCell(runsToMarkdown(runs!))).toBe(written);
   });
 
   it('reads bold and colour', () => {
@@ -69,6 +85,26 @@ describe('runsToMarkdown', () => {
 
   it('writes typed text as it is: typed marks format the cell once saved', () => {
     expect(runsToMarkdown([t('[a](b) '), t('c', true)])).toBe('[a](b) **c**');
+  });
+
+  it('writes a letter next to a `**` that touches punctuation as a reference, so it is bold', () => {
+    expect(runsToMarkdown([t('배'), t('(국산)', true)])).toBe('&#xBC30;**(국산)**');
+    expect(runsToMarkdown([t('50%', true), t('를')])).toBe('**50%**&#xB97C;');
+    // A `\` typed before the letter stays a backslash, not an escape of the `&`.
+    expect(runsToMarkdown([t('a\\b'), t('(c)', true)])).toBe('a\\\\&#x62;**(c)**');
+    // Spaces, punctuation and the cell's edges let it be bold as it is.
+    expect(runsToMarkdown([t('사과'), t('는', true)])).toBe('사과**는**');
+    expect(runsToMarkdown([t('('), t('(국산)', true), t(')')])).toBe('(**(국산)**)');
+    expect(runsToMarkdown([t('배 '), t('(국산)', true)])).toBe('배 **(국산)**');
+    expect(runsToMarkdown([t('(국산)', true, 'red'), t('는')])).toBe('<span style="color:red">**(국산)**</span>는');
+    for (const runs of [
+      [t('배'), t('(국산)', true)],
+      [t('사과(국산)', true), t('는 맛있다')],
+      [t('50%', true), t('를')],
+      [t('a\\b'), t('(c)', true)],
+    ]) {
+      expect(cellRuns(escapeCell(runsToMarkdown(runs)))).toEqual(runs);
+    }
   });
 
   it('merges neighbouring runs of the same look', () => {

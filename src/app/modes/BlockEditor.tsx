@@ -6,6 +6,7 @@ import type { EditorView } from '@milkdown/kit/prose/view';
 import { imageSchema } from '@milkdown/kit/preset/commonmark';
 import { $prose, $view } from '@milkdown/kit/utils';
 import '@milkdown/crepe/theme/common/style.css';
+import { attentionHandlers } from '../../core/markdown/attention';
 import { detectStyle } from '../../core/markdown/blocks';
 import { isRemoteSrc } from '../../core/markdown/images';
 import type { TextColor } from '../../core/markdown/textColor';
@@ -126,9 +127,14 @@ export function BlockEditor({
         },
         featureConfigs: CREPE_KOREAN,
       });
-      // Keep the document's own bullet/emphasis characters when this block is re-serialized.
+      // Keep the document's own bullet/emphasis characters when this block is re-serialized,
+      // and write bold and italics so that they read back as such (M206 44번).
       crepe.editor.config((ctx) => {
-        ctx.update(remarkStringifyOptionsCtx, (prev) => ({ ...prev, ...detectStyle(source) }));
+        ctx.update(remarkStringifyOptionsCtx, (prev) => ({
+          ...prev,
+          ...detectStyle(source),
+          handlers: { ...prev.handlers, ...attentionHandlers },
+        }));
         // A click in a table cell: Crepe selects the cell's whole text a frame later, from the
         // state of the click. Dropped, so the caret stays where the cell was clicked, as in the
         // Preview (else typing replaces the cell; typed text or Esc in between also made it a

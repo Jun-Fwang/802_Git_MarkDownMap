@@ -3,6 +3,7 @@ import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
 import remarkRehype from 'remark-rehype';
+import { canClose, canOpen, characterReference } from './attention';
 import { escapeCell } from './table';
 import { colorFromCss, htmlInline, rehypeTextColor, type TextColor } from './textColor';
 
@@ -40,26 +41,38 @@ function find(node: HastRoot | Element, tag: string): Element | null {
  * would be a list and `# 제목` a heading.
  */
 export function cellRuns(raw: string): Run[] | null {
+  return readCell(raw)?.runs ?? null;
+}
+
+/** A cell's runs, and for each whether it is a web or mail address shown as a link. */
+function readCell(raw: string): { runs: Run[]; links: boolean[] } | null {
   const hast = toHast.runSync(parser.parse(`| ${raw} |\n| --- |\n`)) as HastRoot;
   const th = find(hast, 'th');
   if (!th) return null;
   const runs: Run[] = [];
+  const links: boolean[] = [];
+  let link = false;
   const walk = (nodes: ElementContent[], bold: boolean, color: TextColor | null): boolean =>
     nodes.every((n) => {
       if (n.type === 'text') {
         runs.push({ text: n.value.replace(/\u00a0/g, ' '), bold, color });
+        links.push(link);
         return true;
       }
       if (n.type !== 'element') return false;
       const el = n as Element;
       if (el.tagName === 'br') {
         runs.push({ text: '\n', bold, color });
+        links.push(link);
         return true;
       }
       if (el.tagName === 'strong') return walk(el.children, true, color);
       // A web or mail address made a link as it is typed: edited as its text.
       if (el.tagName === 'a' && el.children.length === 1 && el.children[0].type === 'text') {
-        return walk(el.children, bold, color);
+        link = true;
+        const ok = walk(el.children, bold, color);
+        link = false;
+        return ok;
       }
       if (el.tagName === 'span') {
         const c = colorFromCss(String(el.properties?.style ?? '').replace(/^color:\s*/, ''));
@@ -67,28 +80,51 @@ export function cellRuns(raw: string): Run[] | null {
       }
       return false;
     });
-  return walk(th.children, false, null) ? runs : null;
+  return walk(th.children, false, null) ? { runs, links } : null;
 }
 
 /**
- * The runs of a cell that may be edited as it looks: only when writing them back gives
- * exactly the cell's markdown, so a cell opened and left unchanged stays as it was (P-9).
+ * Each character with how it looks: bold, colour, and whether it is in a link. The boldness
+ * and colour of a space are not seen.
  */
-export function richCellRuns(raw: string): Run[] | null {
-  const runs = cellRuns(raw);
-  return runs && escapeCell(runsToMarkdown(runs)) === raw ? runs : null;
+function look({ runs, links }: { runs: Run[]; links: boolean[] }): string {
+  return runs
+    .flatMap((r, i) =>
+      Array.from(r.text, (ch) =>
+        /\s/.test(ch) ? ch : `${ch}${r.bold ? 'b' : ''}${r.color ?? ''}${links[i] ? 'l' : ''}`,
+      ),
+    )
+    .join('\u0000');
 }
 
-/** Bold text, with spaces and line breaks at its edges kept outside the `**` (else it is not bold). */
-function boldText(text: string): string {
-  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(text)!;
-  return m[2] ? `${m[1]}**${m[2]}**${m[3]}` : text;
+/**
+ * The runs of a cell that may be edited as it looks: only when writing them back reads as
+ * the same text, bold, colours and links, so an edited cell keeps the look of what was not edited
+ * (`__굵게__`, `&amp;` or `\*` are written as `**굵게**`, `&`, `*` only where that reads
+ * the same). A cell opened and left unchanged is not written back at all (P-9).
+ */
+export function richCellRuns(raw: string): Run[] | null {
+  const cell = readCell(raw);
+  if (!cell) return null;
+  const again = readCell(escapeCell(runsToMarkdown(cell.runs)));
+  return again && look(again) === look(cell) ? cell.runs : null;
 }
+
+interface Piece {
+  text: string;
+  kind: 'text' | 'tag' | 'open' | 'close';
+}
+
+const firstChar = (text: string) => Array.from(text)[0] ?? '';
+const lastChar = (text: string) => Array.from(text).pop() ?? '';
 
 /**
  * Runs written as the cell's markdown, before escapeCell (line breaks as `\n`): runs of
  * one colour in one `<span>`, bold inside it. Typed text is written as it is, so marks
  * typed in it (`**`, `[link](…)`) still format the cell once saved, as in a source cell.
+ * Spaces at a bold run's edges stay outside its `**` (else it is not bold), and a letter
+ * next to a `**` that touches punctuation is written as a character reference
+ * (`&#xBC30;**(국산)**`): `배**(국산)**` would not be bold (M206 44번).
  */
 export function runsToMarkdown(runs: Run[]): string {
   const merged: Run[] = [];
@@ -98,15 +134,42 @@ export function runsToMarkdown(runs: Run[]): string {
     if (last && last.bold === r.bold && last.color === r.color) last.text += r.text;
     else merged.push({ ...r });
   }
-  let out = '';
+  const pieces: Piece[] = [];
+  const push = (text: string, kind: Piece['kind']) => {
+    if (text) pieces.push({ text, kind });
+  };
   for (let i = 0; i < merged.length;) {
     const color = merged[i].color;
-    let inner = '';
+    if (color) push(`<span style="color:${color}">`, 'tag');
     for (; i < merged.length && merged[i].color === color; i++) {
       const r = merged[i];
-      inner += r.bold ? boldText(r.text) : r.text;
+      const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(r.text)!;
+      if (!r.bold || !m[2]) {
+        push(r.text, 'text');
+        continue;
+      }
+      push(m[1], 'text');
+      push('**', 'open');
+      push(m[2], 'text');
+      push('**', 'close');
+      push(m[3], 'text');
     }
-    out += color ? `<span style="color:${color}">${inner}</span>` : inner;
+    if (color) push('</span>', 'tag');
   }
-  return out;
+  pieces.forEach((p, i) => {
+    const prev = pieces[i - 1];
+    const next = pieces[i + 1];
+    const before = prev ? lastChar(prev.text) : '';
+    const after = next ? firstChar(next.text) : '';
+    if (p.kind === 'open' && prev?.kind === 'text' && !canOpen(before, after)) {
+      let rest = prev.text.slice(0, prev.text.length - before.length);
+      // An odd number of `\` before it would escape the reference's `&`.
+      if (/(^|[^\\])(\\\\)*\\$/.test(rest)) rest += '\\';
+      prev.text = rest + characterReference(before);
+    }
+    if (p.kind === 'close' && next?.kind === 'text' && !canClose(before, after)) {
+      next.text = characterReference(after) + next.text.slice(after.length);
+    }
+  });
+  return pieces.map((p) => p.text).join('');
 }
