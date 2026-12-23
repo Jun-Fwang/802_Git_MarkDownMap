@@ -3,13 +3,12 @@
  * `> [!note|color]` (Obsidian style) so the file stays plain markdown.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { EDITOR, node, openDemoFile, sourceText, waitForNode, setMode } from './helpers';
+import { node, openDemoFile, sourceText, waitForNode, setMode, newPlainTextTab } from './helpers';
 
 /** A new untitled document with `text`, shown in Preview. */
 async function openDoc(page: Page, text: string) {
   await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
-  await page.keyboard.press('Control+n');
-  await page.locator(EDITOR).click();
+  await newPlainTextTab(page);
   await page.keyboard.insertText(text);
   await setMode(page, 'preview');
 }
@@ -100,7 +99,10 @@ test('"/ " → 콜아웃 turns the block being edited into a callout; the menu a
   await page.keyboard.press('Home');
   await page.waitForTimeout(150);
   await page.keyboard.type('/ ');
-  await page.getByRole('listbox', { name: '줄 형식' }).getByRole('option', { name: /콜아웃/ }).click();
+  await page
+    .getByRole('listbox', { name: '줄 형식' })
+    .getByRole('option', { name: /콜아웃/ })
+    .click();
   await expect(callout(page)).toHaveCount(1);
   await expect(callout(page)).toContainText('바꿀 문단');
 

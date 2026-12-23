@@ -4,7 +4,7 @@
  * can be selected, copied, deleted and pasted together across headings.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { EDITOR, openDemoFile, sourceText, setMode } from './helpers';
+import { EDITOR, openDemoFile, sourceText, setMode, newPlainTextTab } from './helpers';
 
 const DOC = [
   '# 프로젝트',
@@ -28,8 +28,7 @@ const DOC = [
 
 async function openDoc(page: Page, text = DOC) {
   await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
-  await page.keyboard.press('Control+n');
-  await page.locator(EDITOR).click();
+  await newPlainTextTab(page);
   await page.keyboard.insertText(text);
   await setMode(page, 'preview');
 }

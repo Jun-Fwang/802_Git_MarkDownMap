@@ -5,14 +5,13 @@
  * width of the document column.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { EDITOR, openDemoFile, showExplorerAtStart, sourceText, setMode } from './helpers';
+import { EDITOR, openDemoFile, showExplorerAtStart, sourceText, setMode, newPlainTextTab } from './helpers';
 
 const DOC = '# 표\n\n| 이름 | 값 |\n| --- | ---: |\n| 사과 | **1** |\n| 배 | 2 |\n';
 
 async function openDoc(page: Page, doc = DOC) {
   await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
-  await page.keyboard.press('Control+n');
-  await page.locator(EDITOR).click();
+  await newPlainTextTab(page);
   await page.keyboard.insertText(doc);
   await setMode(page, 'preview');
   await expect(page.locator('[data-table] table')).toHaveCount(1);
@@ -69,8 +68,7 @@ test('rows and columns from the right-click menu', async ({ page }) => {
 
 test('with cells selected, the right-click menu deletes all their rows or columns at once', async ({ page }) => {
   await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
-  await page.keyboard.press('Control+n');
-  await page.locator(EDITOR).click();
+  await newPlainTextTab(page);
   await page.keyboard.insertText(
     '# 표\n\n| 가 | 나 | 다 | 라 |\n| --- | --- | --- | --- |\n| a1 | b1 | c1 | d1 |\n| a2 | b2 | c2 | d2 |\n| a3 | b3 | c3 | d3 |\n',
   );

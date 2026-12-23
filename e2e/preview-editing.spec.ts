@@ -5,15 +5,14 @@
  * copying from the preview gives markdown.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { EDITOR, openDemoFile, sourceText, setMode } from './helpers';
+import { EDITOR, openDemoFile, sourceText, setMode, newPlainTextTab } from './helpers';
 
 const DOC = '# 제목\n\n앞부분 **굵게** 뒷부분\n\n## 소제목\n\n- 하나\n- 둘\n\n> 인용\n';
 
 /** A new untitled document with DOC, shown in Preview. */
 async function openDoc(page: Page) {
   await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
-  await page.keyboard.press('Control+n');
-  await page.locator(EDITOR).click();
+  await newPlainTextTab(page);
   await page.keyboard.insertText(DOC);
   await setMode(page, 'preview');
   await expect(page.locator('.preview-sub')).toHaveCount(5);
@@ -184,8 +183,7 @@ test('the toolbar: Preview, and Plain text · MindMap under 고급 모드; no mo
 
 test('Ctrl+F in Preview finds the text shown and replaces it in the source', async ({ page }) => {
   await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
-  await page.keyboard.press('Control+n');
-  await page.locator(EDITOR).click();
+  await newPlainTextTab(page);
   await page.keyboard.insertText('# 사과 목록\n\n사과는 **사과**다. [사과](사과.md)\n\n- 풋사과\n- 배\n');
   await setMode(page, 'preview');
   await page.locator('.preview-scroll').click({ position: { x: 5, y: 5 } });

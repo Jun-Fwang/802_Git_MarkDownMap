@@ -134,7 +134,7 @@ function readSession(
 
 const readMode = (): Mode => {
   const raw = recall(MODE_KEY);
-  return isMode(raw) ? raw : 'editor';
+  return isMode(raw) ? raw : 'preview';
 };
 
 interface WorkspaceProps {
@@ -428,8 +428,12 @@ export function Workspace({
     }
   };
 
-  /** Ctrl+N / Ctrl+T: an empty, untitled document in a new tab (saved with Save As). */
-  const newFile = (toEditor = true) => {
+  /**
+   * Ctrl+N / Ctrl+T: an empty, untitled document in a new tab (saved with Save As). A new tab
+   * the user asks for shows Preview, whatever the side showed (M206 45번); the blank tab the
+   * window gets by itself keeps the side's mode.
+   */
+  const newFile = (toPreview = true) => {
     const id = nextDocId.current++;
     // The lowest number no open document uses, like Notepad's "제목 없음" tabs.
     const taken = new Set(docsRef.current.map(docName));
@@ -439,7 +443,7 @@ export function Workspace({
     const untitled = nameFor(n);
     updateDocs([...docsRef.current, { id, path: null, untitled, status: 'ok', text: '', savedText: '' }]);
     showOn(focusedPane().id, id);
-    if (toEditor) changeMode('editor');
+    if (toPreview) changeMode('preview');
   };
 
   /** Takes a tab off a side (the side closes when it was its last tab and there is another). */
@@ -717,7 +721,7 @@ export function Workspace({
       let paneId = panesRef.current[0].id;
       if (i > 0) {
         paneId = nextPaneId.current++;
-        updatePanes([...panesRef.current, { id: paneId, tabs: [], active: null, mode: sp.mode ?? 'editor' }]);
+        updatePanes([...panesRef.current, { id: paneId, tabs: [], active: null, mode: sp.mode ?? 'preview' }]);
       } else if (sp.mode) {
         setPane(paneId, { mode: sp.mode });
       }

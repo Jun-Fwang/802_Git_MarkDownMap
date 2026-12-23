@@ -60,6 +60,7 @@ async function keystrokeTimes(page: Page, count = 30) {
 
 test('typing stays within 16 ms; a 1,000-node mind map opens and edits', async ({ page }) => {
   test.setTimeout(300_000);
+  await page.addInitScript(() => localStorage.setItem('markdownmap.mode', 'editor'));
   await page.goto('/');
   // The window starts with a blank tab (PRD C-15).
   await expect(page.locator(EDITOR)).toBeVisible();

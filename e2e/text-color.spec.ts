@@ -4,14 +4,13 @@
  * as colours while editing; Ctrl+R and the window's own right-click menu do not reload it.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { EDITOR, openDemoFile, sourceText, setMode } from './helpers';
+import { EDITOR, openDemoFile, sourceText, setMode, newPlainTextTab } from './helpers';
 
 const DOC = '# 제목\n\n사과 <span style="color:red">빨강</span> 배<br>둘째 줄\n\n끝 문단\n';
 
 async function openDoc(page: Page, mode: 'editor' | 'preview') {
   await openDemoFile(page, ['기획', 'PRD.md'], 'editor');
-  await page.keyboard.press('Control+n');
-  await page.locator(EDITOR).click();
+  await newPlainTextTab(page);
   await page.keyboard.insertText(DOC);
   // Already in Plain text mode; the toolbar would take the focus from the editor.
   if (mode === 'preview') await setMode(page, mode);

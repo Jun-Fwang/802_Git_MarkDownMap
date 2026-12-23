@@ -61,3 +61,11 @@ export async function setMode(page: Page, mode: 'editor' | 'preview' | 'mindmap'
     mode === 'preview' ? 'Preview' : mode === 'editor' ? 'Plain text' : 'MindMap',
   );
 }
+
+/** Ctrl+N: a new blank tab (it opens in Preview, M206 45번), turned to Plain text to type its source. */
+export async function newPlainTextTab(page: Page) {
+  await page.keyboard.press('Control+n');
+  await expect(page.locator('.status-mode')).toHaveText('Preview');
+  await setMode(page, 'editor');
+  await page.locator(EDITOR).click();
+}
