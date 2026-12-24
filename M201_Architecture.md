@@ -19,7 +19,7 @@
 ## 2. 폴더 구조
 
 ```
-802_Git_MarkDownMap/
+023_Git_MarkDownMap/
 ├── README.md, M201~M206 문서, S301_Environment_Setup.md, docs/
 ├── MarkDownMap_Run.bat / MarkDownMap_Install.bat   # 릴리스에서 실행 파일/설치 파일 받기 (scripts/install.ps1)
 ├── .github/workflows/  # ci.yml(테스트), release.yml(태그 푸시 → 설치 파일·latest.json 릴리스)

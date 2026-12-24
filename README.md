@@ -9,7 +9,7 @@
 
 ## 실행 / 설치
 
-레포를 받은 폴더(최상위)에서 둘 중 하나를 더블클릭하세요. 둘 다 [Releases](https://github.com/Jun-Fwang/802_Git_MarkDownMap/releases)에서 최신 버전을 받아 SHA-256을 확인합니다.
+레포를 받은 폴더(최상위)에서 둘 중 하나를 더블클릭하세요. 둘 다 [Releases](https://github.com/Jun-Fwang/023_Git_MarkDownMap/releases)에서 최신 버전을 받아 SHA-256을 확인합니다.
 
 | 파일 | 하는 일 |
 |---|---|

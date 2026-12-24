@@ -9,7 +9,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$repo = 'Jun-Fwang/802_Git_MarkDownMap'
+$repo = 'Jun-Fwang/023_Git_MarkDownMap'
 $releasesPage = "https://github.com/$repo/releases"
 
 # portable 모드: 레포 폴더 안의 portable\ (Git에는 올라가지 않음)
