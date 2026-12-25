@@ -44,7 +44,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU1OENCMEM5RUI4MTg1QzAKUldUQWhZSHJ5YkNNVmZrbjlwNXd4L3ZITk1RYVhJaDJIT25PTmNzOXh3WVYzcUdtc2kvMUxMeUwK",
-      "endpoints": ["https://github.com/Jun-Fwang/802_Git_MarkDownMap/releases/latest/download/latest.json"],
+      "endpoints": ["https://github.com/Jun-Fwang/023_Git_MarkDownMap/releases/latest/download/latest.json"],
       "windows": {
         "installMode": "passive"
       }
